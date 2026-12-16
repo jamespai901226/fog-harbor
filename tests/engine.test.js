@@ -34,8 +34,9 @@ test("金幣 100 枚一格", () => {
   assert.equal(inv.weight(a.inventory), 2.5);
 });
 
-test("穿著的背包不佔格並決定容量；拾荒者 +4 格", () => {
-  const a = actor(["small_backpack", 1], ["laptop", 1]);
+test("背包決定容量，本身不佔格；拾荒者 +4 格", () => {
+  const a = actor(["laptop", 1]);
+  a.backpack = "small_backpack";
   assert.equal(inv.capacity(a), 16);
   assert.equal(inv.slotsUsed(a.inventory), 2);
   assert.equal(inv.capacity({ inventory: [], profession: "scavenger" }), 14);
@@ -125,9 +126,9 @@ test("罐頭不佔回合，繃帶佔 1 回合", () => {
   inv.add(g.player.inventory, "canned_food", 1);
   inv.add(g.player.inventory, "bandage", 1);
   g.act({ type: "use", item_id: "canned_food" });
-  assert.deepEqual([g.player.stamina, g.turn], [75, 1]);
+  assert.deepEqual([g.player.stamina, g.player.hp, g.turn], [75, 60, 1]); // 罐頭也補 10 血
   g.act({ type: "use", item_id: "bandage" });
-  assert.deepEqual([g.player.hp, g.turn], [60, 2]);
+  assert.deepEqual([g.player.hp, g.turn], [70, 2]);
 });
 
 // ---------------------------------------------------------------- 撤離

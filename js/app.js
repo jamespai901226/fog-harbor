@@ -42,14 +42,18 @@
       ? p.vault.map((v) => `<li><span class="name">${esc(itemName(v.item_id))} ×${v.qty}</span>
           <span class="muted">${window.FH.item(v.item_id).value * v.qty}</span><button data-sell="${v.item_id}">賣 1</button></li>`).join("")
       : `<li class="muted">還沒有財物，去霧港搜刮吧。</li>`;
-    const stash = p.stash.map((s) => `<li><span class="name">${esc(itemName(s.item_id))} ×${s.qty}</span><button data-sell="${s.item_id}">退 1</button></li>`);
+    const qtyText = (id, q) => { const it = window.FH.item(id); return it.category === "ammo" ? `${Math.floor(q / it.effects.rounds)} 匣` : `×${q}`; };
+    const stash = p.stash.map((s) => `<li><span class="name">${esc(itemName(s.item_id))} ${qtyText(s.item_id, s.qty)}</span><button data-sell="${s.item_id}" data-qty="${window.FH.item(s.item_id).category === "ammo" ? window.FH.item(s.item_id).effects.rounds : 1}">退 1</button></li>`);
     p.stashVehicles.forEach((v) => stash.push(`<li><span class="name">${esc(D.vehicles.vehicles[v]?.name || v)}</span></li>`));
     $("sh-stash").innerHTML = stash.join("") || `<li class="muted">無（職業初始裝備每場免費發放）</li>`;
 
     $("sh-shop").innerHTML = D.shop.map((it) => {
       const locked = it.level > p.levels.shop;
       const cap = it.kind !== "vehicle" && window.FH.item(it.id).effects?.capacity;
-      return `<div class="card"><b>${esc(SH.shopName(it))}${(it.qty || 1) > 1 ? ` ×${it.qty}` : ""}${cap ? `（${cap} 格）` : ""}</b>
+      const am = it.kind !== "vehicle" && window.FH.item(it.id).category === "ammo";
+      const w = it.kind !== "vehicle" && window.FH.item(it.id).effects?.weapon;
+      const note = cap ? `（${cap} 格）` : am ? `（${it.qty} 發）` : w && w.ammo ? `（用 ${window.FH.item(w.ammo).effects.caliber}）` : (it.qty || 1) > 1 ? ` ×${it.qty}` : "";
+      return `<div class="card"><b>${esc(SH.shopName(it))}${note}</b>
         <span class="price">${it.price} 金幣</span>
         <button data-buy="${it.id}" ${locked || p.gold < it.price ? "disabled" : ""}>${locked ? `需 Lv${it.level}` : "購買"}</button></div>`;
     }).join("");
@@ -97,7 +101,7 @@
     if (e.target.name === "diff") return renderSafehouse();
     const { buy, sell } = e.target.dataset;
     if (buy) run(() => { toast(SH.buy(S.profile, buy), true); SH.save(S.profile); renderSafehouse(); });
-    if (sell) run(() => { toast(SH.sell(S.profile, sell, 1), true); SH.save(S.profile); renderSafehouse(); });
+    if (sell) run(() => { toast(SH.sell(S.profile, sell, Number(e.target.dataset.qty) || 1), true); SH.save(S.profile); renderSafehouse(); });
   });
 
   $("sh-start").onclick = () => run(() => {
@@ -156,19 +160,29 @@
       `<p class="muted small">不想打就離開這一格，或按「觀察（躲藏）」降低被發現的機會。</p>`;
   }
 
+  // 彈藥以彈匣為單位顯示：「2 匣 + 5 發」
+  const magText = (mags, loose) => [mags ? `${mags} 匣` : "", loose ? `${loose} 發` : ""].filter(Boolean).join(" + ") || "0 匣";
+
   function invRow(it) {
     const w = it.weapon;
     let gun = "";
     if (w && w.mag) {
-      const max = Math.min(w.mag - w.loaded, w.ammoHave);
-      gun = `<div class="gunrow"><span>彈匣 <b>${w.loaded}/${w.mag}</b>｜${esc(w.ammoName)} ×${w.ammoHave}</span>
-        ${max > 0 ? `<input type="number" min="1" max="${max}" value="${max}" id="load-${it.id}"><button data-load="${it.id}">裝填</button>` : ""}
-        ${w.loaded ? `<button data-unload="${it.id}">退彈</button>` : ""}</div>`;
+      const spare = w.mags + (w.loose ? 1 : 0);
+      gun = `<div class="gunrow"><span>槍內 <b>${w.loaded}/${w.mag}</b>｜備用 ${esc(magText(w.mags, w.loose))}</span>
+        ${spare && w.loaded < w.mag ? `<button data-load="${it.id}">${w.loaded ? "換彈匣" : "裝填"}</button>` : ""}
+        ${w.loaded ? `<button data-unload="${it.id}">卸下彈匣</button>` : ""}
+        ${!spare && !w.loaded ? `<span class="warn">沒有 ${esc(w.caliber)} 彈匣</span>` : ""}</div>`;
+    }
+    if (it.category === "ammo") {
+      return `<li><span class="name r-${it.rarity}">${esc(it.name)} <b>${esc(magText(it.mags, it.loose))}</b>
+        <span class="tag">${esc(it.caliber)}・${it.perMag} 發/匣</span></span>
+        <span class="muted">${it.weight}kg</span><button data-drop="${it.id}">丟</button></li>`;
     }
     const extra = it.category === "valuable" ? `<span class="tag">財物 ${it.value * it.qty}</span>`
       : it.capacity ? `<span class="tag">${it.capacity} 格</span>`
       : it.durability != null ? `<span class="tag">耐久 ${it.durability}</span>` : "";
-    return `<li class="${gun ? "gun" : ""}"><span class="name r-${it.rarity}">${esc(it.name)} ×${it.qty}${w && w.equipped ? `<span class="equipped">持用中</span>` : ""} ${extra}</span>
+    const cal = it.caliber ? `<span class="tag">用 ${esc(it.caliber)}</span>` : "";
+    return `<li class="${gun ? "gun" : ""}"><span class="name r-${it.rarity}">${esc(it.name)}${it.qty > 1 ? ` ×${it.qty}` : ""}${w && w.equipped ? `<span class="equipped">持用中</span>` : ""} ${cal}${extra}</span>
       <span class="muted">${it.weight}kg</span>
       ${w && !w.equipped ? `<button data-equip="${it.id}">持用</button>` : ""}
       ${it.usable ? `<button data-use="${it.id}">${it.free ? "吃／喝" : "使用"}</button>` : ""}
@@ -185,6 +199,12 @@
       <span class="pill">存活 ${r.counts.alive}／撤離 ${r.counts.extracted}／死亡 ${r.counts.dead}</span>
       ${z.next ? `<span class="pill warn">縮圈倒數 ${z.nextApplyTurn - r.turn} 回合</span>` : ""}
       ${z.playerInAsh ? `<span class="pill warn">你在火山灰中 −${z.damage}/回合</span>` : ""}`;
+
+    document.body.classList.toggle("in-ash", z.playerInAsh && !r.over);
+    if (S.lastHp != null && p.hp < S.lastHp && S.lastGame === S.game) {
+      document.body.classList.remove("hurt"); void document.body.offsetWidth; document.body.classList.add("hurt");
+    }
+    S.lastHp = p.hp; S.lastGame = S.game;
 
     // 地圖
     const extractAt = {};
@@ -219,7 +239,10 @@
       <div class="bar st"><i style="width:${(p.stamina / p.maxStamina) * 100}%"></i></div>
       <div class="stat-row"><span>負重</span><span class="${p.weight > p.weightLimit ? "over" : ""}">${p.weight} / ${p.weightLimit} kg</span></div>
       <div class="stat-row"><span>背包</span><span>${p.slotsUsed} / ${p.capacity} 格</span></div>
-      ${p.vehicle ? `<div class="stat-row"><span>${esc(p.vehicle.name)}</span><span>${p.vehicle.fuel !== null ? `油 ${p.vehicle.fuel}/${p.vehicle.fuelMax}` : "免油"}</span></div>` : ""}
+      <div class="stat-row"><span>🎒 ${p.backpack ? `${esc(p.backpack.name)}（${p.backpack.capacity} 格）` : "沒有背包（10 格）"}</span>
+        ${p.backpack ? `<button class="mini" data-drop="${p.backpack.id}" title="卸下背包會留在地上">卸下</button>` : ""}</div>
+      ${p.vehicle ? `<div class="stat-row vehicle-on"><span>🚗 駕駛中：${esc(p.vehicle.name)}　${p.vehicle.fuel !== null ? `油 ${p.vehicle.fuel}/${p.vehicle.fuelMax}` : "免油"}</span>
+        <button class="mini" data-exit="1" ${r.combat ? "disabled" : ""}>下車</button></div>` : ""}
       ${p.oxygenTurns ? `<div class="stat-row"><span>氧氣</span><span>${p.oxygenTurns} 回合</span></div>` : ""}
       ${p.bleeding ? `<div class="stat-row bleed"><span>🩸 流血中</span><span>每回合 −4，用繃帶止血</span></div>` : ""}
       <div class="weapon-line">🗡 ${esc(p.weapon.name)}${p.weapon.loaded != null ? `（彈匣 ${p.weapon.loaded}/${p.weapon.mag}）` : ""}${p.weapon.auto ? " <span class=\"muted\">自動</span>" : ""}
@@ -235,28 +258,28 @@
       <div class="desc-box">${esc(loc.description)}</div>
       ${loc.extraction ? `<p>🚩 撤離點：<b>${esc(loc.extraction.name)}</b>（${esc(loc.extraction.requirement)}）${p.extractProgress ? `｜等待中 ${p.extractProgress}` : ""}</p>` : ""}
       ${loc.corpses.length ? `<p class="muted">💀 這裡有 ${loc.corpses.length} 具屍體。</p>` : ""}
-      ${loc.vehicles.map((v) => `<p>🛵 ${esc(v.name)}${v.fuel !== null ? `（油 ${v.fuel}/${v.fuelMax}）` : ""}${v.occupied ? "（有人）" : ""}</p>`).join("")}
+      ${loc.vehicles.map((v) => `<div class="stat-row vehicle-here"><span>${VEHICLE_ICON[v.type] || "🚗"} ${esc(v.name)}${v.fuel !== null ? `（油 ${v.fuel}/${v.fuelMax}）` : "（免油）"}${v.occupied ? "（有人）" : ""}</span>
+        ${!p.vehicle && !v.occupied ? `<button class="mini go" data-enter="${v.id}" ${r.combat ? "disabled" : ""}>上車</button>` : ""}</div>`).join("")}
       <h3>地上（拾取不佔回合）</h3>
       <ul class="list">${loc.ground.map((g) => `<li><span class="name r-${g.rarity}">${esc(g.name)} ×${g.qty}</span>
-        ${g.capacity ? `<span class="tag">${g.capacity} 格</span>` : ""}<span class="muted">${g.weight}kg</span><button data-pick="${g.id}">拾取</button></li>`).join("") || `<li class="muted">沒有東西</li>`}</ul>`;
+        ${g.capacity ? `<span class="tag">${g.capacity} 格</span>` : g.caliber ? `<span class="tag">${esc(g.caliber)}</span>` : ""}<span class="muted">${g.weight}kg</span><button data-pick="${g.id}">${g.capacity ? "換上" : "拾取"}</button></li>`).join("") || `<li class="muted">沒有東西</li>`}</ul>`;
 
     // 背包
     $("inventory").innerHTML = `<h2>背包 <span class="muted small">💰 ${p.gold}</span></h2>
       <ul class="list">${p.inventory.map(invRow).join("") || `<li class="muted">空空如也</li>`}</ul>`;
 
     // 按鈕
+    $("move-mode").disabled = !!p.vehicle;
     $("move-mode").innerHTML = p.vehicle
       ? `<option value="vehicle">${esc(p.vehicle.name)}</option>`
       : `<option value="walk">步行</option><option value="run" ${p.canRun ? "" : "disabled"}>跑步</option>`;
     $("btn-skill").textContent = `技能：${p.skill.name}`;
     $("btn-skill").disabled = p.skill.used;
-    $("btn-vehicle").textContent = p.vehicle ? "下車" : "上車";
-    $("btn-vehicle").disabled = !p.vehicle && !loc.vehicles.some((v) => !v.occupied);
     const fighting = !!r.combat;
     for (const b of document.querySelectorAll("#actions .btns button")) {
       if (["search", "rest", "extract"].includes(b.dataset.act)) b.disabled = fighting;
     }
-    if (fighting) { $("btn-skill").disabled = true; $("btn-vehicle").disabled = true; }
+    if (fighting) $("btn-skill").disabled = true;
     $("btn-observe").textContent = fighting ? "防守" : "觀察（躲藏）";
     for (const b of document.querySelectorAll("#actions .dpad button")) b.title = fighting ? "戰鬥中移動 = 嘗試逃跑" : "";
     const ft = $("free-text");
@@ -360,8 +383,7 @@
   $("actions").addEventListener("click", (e) => {
     const { dir, act: a } = e.target.dataset;
     if (dir) move(dir);
-    if (a === "vehicle") act({ type: S.game.player.vehicleId ? "exit_vehicle" : "enter_vehicle" });
-    else if (a) act({ type: a });
+    if (a) act({ type: a });
   });
 
   $("map").addEventListener("click", (e) => {
@@ -372,14 +394,19 @@
   });
 
   $("raid").addEventListener("click", (e) => {
-    const { pick, use, drop, attack, flee, load, unload, equip } = e.target.dataset;
+    const { pick, use, drop, attack, flee, load, unload, equip, enter, exit } = e.target.dataset;
+    if (enter) act({ type: "enter_vehicle", vehicle_id: enter });
+    if (exit) act({ type: "exit_vehicle" });
     if (attack) act({ type: "attack", target: attack });
     if (flee) act({ type: "flee" });
-    if (load) act({ type: "load", item_id: load, qty: Number($(`load-${load}`)?.value) || undefined });
+    if (load) act({ type: "load", item_id: load });
     if (unload) act({ type: "unload", item_id: unload });
     if (equip) play((g) => g.equip(g.player, equip));
     if (pick) play((g) => g.pickup(pick));
-    if (drop) play((g) => g.drop(drop, 1));
+    if (drop) {
+      const it = window.FH.item(drop);
+      play((g) => g.drop(drop, it.category === "ammo" ? it.effects.rounds : 1)); // 子彈一次丟一匣
+    }
     if (use) act({ type: "use", item_id: use });
   });
 
@@ -424,13 +451,14 @@
         <li>方向鍵／<kbd>WASD</kbd> 或點地圖上相鄰的格子移動。步行 1 格，跑步 2 格（負重超過 20kg 不能跑）。</li>
         <li><kbd>F</kbd> 搜刮：每格最多 3 次（廢墟 1 次），地圖格子下方的 ●○ 是剩餘次數。搜到的東西在「地上」，拾取不佔回合。</li>
         <li>背包有<b>格數</b>和<b>負重</b>兩個限制。超過負重上限就走不動，要丟東西。</li>
-        <li>沒背包 10 格；地上撿到<b>小背包 16 格、中背包 24 格、大背包 32 格</b>，撿起來會自動換上最大的。</li>
+        <li>沒背包 10 格；<b>小背包 16 格、中背包 24 格、大背包 32 格</b>。地上的背包按「換上」，裡面的東西直接搬過去，舊背包留在地上。換成較小的背包時，裝不下就要先丟東西。</li>
+        <li>罐頭、能量飲料、水不佔回合，除了體力也會補一點血（能量飲料最多）。</li>
         <li><kbd>R</kbd> 休息回體力。罐頭、能量飲料不佔回合；繃帶、急救包要花 1 回合。</li>
         <li><b>載具</b>：出生點旁邊一定停著一台腳踏車或機車。地圖上的 🚲🛵🚗🚐🚌🚙 是你看過的載具，走到那格按「上車」。載重比較高，但引擎聲會被聽到；公園和山區開不進去。</li>
       </ul>`],
     ["火山灰與撤離點", `
       <ul>
-        <li>第 10 回合起火山灰縮圈：地圖<b>橘框</b>的格子即將被覆蓋，<b>灰色斜線</b>的格子待在裡面每回合扣血。面具可以減傷。</li>
+        <li>第 10 回合起火山灰縮圈：地圖<b>橘框</b>的格子即將被覆蓋，<b>灰色斜線</b>的格子待在裡面每回合扣血，這時畫面四周會<b>閃紅框</b>。面具可以減傷。</li>
         <li>撤離點（站上去按 <kbd>E</kbd>）：⛵ 舊港碼頭（無條件）、✈ 北郊機場（300 金幣）、🚇 中央車站（鑰匙卡）、⛴ 南岸渡口（連續等 2 回合）、🚁 雲頂大樓（第 20 回合後＋信號彈）。</li>
         <li>撤離點被火山灰蓋住就關閉。第 26 回合會公布 ★ <b>最終撤離點</b>。</li>
       </ul>`],
@@ -452,9 +480,10 @@
       </ul>`],
     ["槍與子彈", `
       <ul>
-        <li><b>槍要先裝填才能開槍！</b>在背包的槍底下輸入要裝幾發，按「裝填」。</li>
-        <li>裝進槍裡的子彈會從背包扣掉（重量和格數都會減少）。不打仗時裝填不佔回合，戰鬥中裝填會用掉一回合。</li>
-        <li>沒子彈的槍只能拿來敲（傷害低）。「退彈」可以把子彈退回背包。</li>
+        <li><b>槍要先裝填才能開槍！</b>按槍底下的「裝填」，裝上一個彈匣。</li>
+        <li>每把槍都有標註<b>適用彈種</b>：手槍用 9mm、霰彈槍用 12 號、步槍用 5.56、狙擊槍用 7.62。子彈以<b>彈匣</b>為單位，一匣佔一格。</li>
+        <li>裝進槍的彈匣會從背包扣掉。「換彈匣」會把舊的退回、裝上新的；「卸下彈匣」把子彈收回背包。不打仗時不佔回合，戰鬥中會用掉一回合。</li>
+        <li>沒子彈的槍只能拿來敲（傷害低）。</li>
         <li>預設會自動用最強的武器。想指定就按武器旁的「持用」。</li>
       </ul>
       <p class="muted">準備好了就從安全屋出發吧。這份教學隨時可以從右上角的「📖 教學」打開。</p>`],

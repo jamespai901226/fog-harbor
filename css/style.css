@@ -166,3 +166,19 @@ details summary { cursor: pointer; margin: .3rem 0; }
 .primary-sm { background: var(--accent); color: #1a0f08; border: none; font-weight: bold; }
 
 .ver { font-size: .55em; color: var(--muted); font-family: monospace; margin-left: .3em; }
+
+/* 第二輪回饋：載具按鈕、彈匣、火山灰紅框 */
+button.mini { padding: .05rem .55rem; font-size: .8rem; }
+button.mini.go { border-color: var(--ok); color: var(--ok); }
+.vehicle-here { background: #17131a; border-radius: 4px; padding: .25rem .4rem; margin: .25rem 0; align-items: center; }
+.vehicle-on { color: var(--ok); align-items: center; margin-top: .2rem; }
+.stat-row { align-items: center; }
+.gunrow .warn { color: var(--accent); }
+#move-mode:disabled { opacity: .6; }
+body.in-ash::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+  box-shadow: inset 0 0 0 6px rgba(255, 45, 70, .85), inset 0 0 80px 20px rgba(255, 45, 70, .35);
+  animation: ash-pulse 1.4s ease-in-out infinite; }
+@keyframes ash-pulse { 50% { box-shadow: inset 0 0 0 4px rgba(255, 45, 70, .5), inset 0 0 50px 10px rgba(255, 45, 70, .2); } }
+body.hurt::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 49;
+  box-shadow: inset 0 0 120px 40px rgba(255, 0, 30, .55); animation: hurt-flash .6s ease-out forwards; }
+@keyframes hurt-flash { to { opacity: 0; } }

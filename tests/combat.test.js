@@ -28,23 +28,43 @@ const always = (g) => { g.detects = () => true; };
 const never = (g) => { g.detects = () => false; };
 
 // ---------------------------------------------------------------- 裝填（問題 #3）
-test("裝填：子彈從背包扣掉（重量變輕），不超過彈匣，不打仗時不佔回合", () => {
+test("裝填以彈匣為單位：一鍵裝滿，彈匣從背包扣掉（重量變輕），不打仗時不佔回合", () => {
   const { g, p } = setup();
   inv.add(p.inventory, "pistol", 1);
-  inv.add(p.inventory, "ammo_9mm", 20);
-  const before = inv.weight(p.inventory);
-  g.act({ type: "load", item_id: "pistol", qty: 10 });
-  assert.equal(p.loaded.pistol, 10);
-  assert.equal(inv.count(p.inventory, "ammo_9mm"), 10);
-  assert.ok(Math.abs(before - inv.weight(p.inventory) - 10 * item("ammo_9mm").weight) < 1e-9);
-  assert.equal(g.turn, 1);
-  g.act({ type: "load", item_id: "pistol" }); // 不指定數量 = 裝滿
+  inv.add(p.inventory, "ammo_9mm", 35); // 2 匣 + 5 發
+  const before = g.weightOf(p);
+  g.act({ type: "load", item_id: "pistol" });
   assert.equal(p.loaded.pistol, 15);
-  assert.equal(inv.count(p.inventory, "ammo_9mm"), 5);
-  assert.throws(() => g.act({ type: "load", item_id: "pistol" }), ActionError); // 已經滿了
-  g.act({ type: "unload", item_id: "pistol" });
   assert.equal(inv.count(p.inventory, "ammo_9mm"), 20);
+  assert.ok(Math.abs(before - g.weightOf(p) - 15 * item("ammo_9mm").weight) < 1e-9);
+  assert.equal(g.turn, 1);
+  assert.throws(() => g.act({ type: "load", item_id: "pistol" }), ActionError); // 已經滿了
+  // 打掉 12 發後換彈匣：剩下的 3 發退回，再裝滿
+  p.loaded.pistol = 3;
+  g.act({ type: "load", item_id: "pistol" });
+  assert.equal(p.loaded.pistol, 15);
+  assert.equal(inv.count(p.inventory, "ammo_9mm"), 8);
+  g.act({ type: "unload", item_id: "pistol" });
+  assert.equal(inv.count(p.inventory, "ammo_9mm"), 23);
   assert.equal(p.loaded.pistol, undefined);
+  // 畫面顯示：1 匣 + 8 發，槍標註 9mm
+  const v = g.view().player.inventory;
+  const ammo = v.find((x) => x.id === "ammo_9mm"), gun = v.find((x) => x.id === "pistol");
+  assert.deepEqual([ammo.mags, ammo.loose, ammo.caliber], [1, 8, "9mm"]);
+  assert.equal(gun.caliber, "9mm");
+});
+
+test("每把槍都對應一種彈匣；搜到的子彈都是整匣", () => {
+  for (const [gun, cal] of [["pistol", "9mm"], ["shotgun", "12 號霰彈"], ["rifle", "5.56"], ["sniper_rifle", "7.62"]]) {
+    const w = item(gun).effects.weapon;
+    assert.equal(item(w.ammo).effects.caliber, cal);
+    assert.equal(item(w.ammo).effects.rounds, w.mag, `${gun} 的彈匣容量要等於一匣`);
+  }
+  const rng = new globalThis.FH.RNG(1);
+  for (let i = 0; i < 500; i++) {
+    const c = globalThis.FH.drawCard(rng, "military");
+    if (item(c.item_id).category === "ammo") assert.equal(c.qty % item(c.item_id).effects.rounds, 0);
+  }
 });
 
 test("沒子彈的槍只能當鈍器（自動選擇會改用拳頭）；裝了子彈就用槍", () => {
@@ -219,8 +239,8 @@ test("地圖上會刷出載具，悍馬只在軍事區", () => {
   for (const v of vs.filter((x) => x.type === "humvee")) assert.equal(g.cell(v.x, v.y).type, "military");
 });
 
-test("背包容量：基本 10 格，背包 16／24／32", () => {
-  const cap = (bp) => inv.capacity({ inventory: bp ? [{ item_id: bp, qty: 1 }] : [], profession: null });
+test("背包容量：基本 10 格，小／中／大 16／24／32", () => {
+  const cap = (bp) => inv.capacity({ inventory: [], backpack: bp, profession: null });
   assert.deepEqual([cap(null), cap("small_backpack"), cap("tactical_backpack"), cap("hiking_backpack")], [10, 16, 24, 32]);
 });
 
@@ -268,14 +288,73 @@ test("觀察會看到相鄰格的載具", () => {
   assert.ok(g.log.some((l) => /東邊.*汽車/.test(l.text)));
 });
 
-test("背包分大中小（16／24／32 格），撿到更大的會自動換上", () => {
+test("換大背包：東西直接繼承，舊背包留在地上", () => {
   assert.deepEqual(["small_backpack", "tactical_backpack", "hiking_backpack"].map((id) => item(id).name), ["小背包", "中背包", "大背包"]);
   const { g, p } = setup();
-  g.cell(3, 3).ground = [{ item_id: "tactical_backpack", qty: 1 }];
-  g.pickup("tactical_backpack");
-  assert.equal(inv.capacity(p), 24);
-  assert.ok(g.log.some((l) => /24 格/.test(l.text)));
-  assert.equal(g.view().player.inventory[0].capacity, 24);
+  p.backpack = "small_backpack";
+  inv.add(p.inventory, "laptop", 7); // 14 格
+  g.cell(3, 3).ground = [{ item_id: "hiking_backpack", qty: 1 }];
+  g.pickup("hiking_backpack");
+  assert.equal(p.backpack, "hiking_backpack");
+  assert.equal(inv.capacity(p), 32);
+  assert.equal(inv.count(p.inventory, "laptop"), 7); // 東西還在
+  assert.equal(inv.count(g.cell(3, 3).ground, "small_backpack"), 1);
+  assert.equal(g.turn, 1); // 換背包不佔回合
+});
+
+test("換小背包：裝不下要先丟東西", () => {
+  const { g, p } = setup();
+  p.backpack = "hiking_backpack";
+  inv.add(p.inventory, "laptop", 10); // 20 格
+  g.cell(3, 3).ground = [{ item_id: "small_backpack", qty: 1 }];
+  assert.throws(() => g.pickup("small_backpack"), /先丟掉 4 格/);
+  g.drop("laptop", 2); // 剩 16 格
+  g.pickup("small_backpack");
+  assert.equal(p.backpack, "small_backpack");
+});
+
+test("卸下背包要先放得進 10 格；背包本身算重量；死亡時背包也掉", () => {
+  const { g, p } = setup();
+  p.backpack = "hiking_backpack";
+  assert.equal(g.weightOf(p), item("hiking_backpack").weight);
+  inv.add(p.inventory, "laptop", 6); // 12 格
+  assert.throws(() => g.drop("hiking_backpack"), ActionError);
+  g.drop("laptop", 1);
+  g.drop("hiking_backpack");
+  assert.equal(p.backpack, null);
+  p.backpack = "small_backpack";
+  g.abandon();
+  assert.equal(inv.count(g.cell(3, 3).ground, "small_backpack"), 1);
+});
+
+test("開局：職業或商店給的背包直接穿上，多的放在腳邊", () => {
+  const g = Game.create({ profession: "scavenger", seed: 2, ...QUIET, stashItems: [["tactical_backpack", 1]] });
+  assert.equal(g.player.backpack, "tactical_backpack");
+  assert.equal(inv.count(g.player.inventory, "small_backpack"), 0);
+  assert.equal(inv.count(g.cell(g.player.x, g.player.y).ground, "small_backpack"), 1);
+});
+
+test("吃東西會補一點血（能量飲料最多），而且不佔回合", () => {
+  const { g, p } = setup();
+  p.hp = 50;
+  for (const id of ["energy_drink", "canned_food", "water"]) inv.add(p.inventory, id, 1);
+  g.act({ type: "use", item_id: "energy_drink" });
+  assert.equal(p.hp, 65);
+  g.act({ type: "use", item_id: "canned_food" });
+  g.act({ type: "use", item_id: "water" });
+  assert.equal(p.hp, 80);
+  assert.equal(g.turn, 1);
+});
+
+test("上車後只能用載具移動，下車後恢復步行", () => {
+  const { g, p } = setup();
+  const v = g.spawnVehicle("car", 3, 3, 0.5);
+  g.act({ type: "enter_vehicle", vehicle_id: v.id });
+  g.act({ type: "move", direction: "W", mode: "run" }); // 選單送了 run 也會用車
+  assert.equal(g.vehicles[v.id].x, p.x);
+  assert.ok(p.x <= 2);
+  g.act({ type: "exit_vehicle" });
+  assert.equal(p.vehicleId, null);
 });
 
 test("槍和子彈的掉落率：搜 10 次，多數情況能拿到一把槍", () => {
@@ -287,4 +366,16 @@ test("槍和子彈的掉落率：搜 10 次，多數情況能拿到一把槍", (
     if (draws.some((s) => ["pistol", "shotgun", "rifle"].includes(s.item_id))) got++;
   }
   assert.ok(got / 300 > 0.6, `${got / 300}`);
+});
+
+test("每一個出生點都能開局，附近都有一台車（含被山包圍的角落）", () => {
+  for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+    const g = Game.create({ profession: "police", seed: 1 });
+    // 重跑一次出生點附近的車，模擬從 (x, y) 出生
+    const before = Object.keys(g.vehicles).length;
+    g.spawnNearbyVehicle(x, y);
+    const v = Object.values(g.vehicles)[before];
+    assert.ok(Math.abs(v.x - x) + Math.abs(v.y - y) <= 2, `(${x},${y})`);
+    assert.ok(globalThis.FH_DATA.map.types[g.cell(v.x, v.y).type].vehicle);
+  }
 });

@@ -558,13 +558,40 @@
         }
       },
       {
+        "id": "sniper_rifle",
+        "name": "狙擊槍",
+        "category": "weapon",
+        "rarity": "epic",
+        "weight": 5,
+        "slots": 3,
+        "stack": 1,
+        "value": 1500,
+        "sources": [
+          "military",
+          "landmark"
+        ],
+        "effects": {
+          "weapon": {
+            "dmg": [
+              55,
+              75
+            ],
+            "hit": 0.85,
+            "ammo": "ammo_762",
+            "mag": 5,
+            "shots": 1,
+            "bleed": true
+          }
+        }
+      },
+      {
         "id": "ammo_9mm",
-        "name": "9mm 子彈",
+        "name": "9mm 彈匣",
         "category": "ammo",
         "rarity": "common",
         "weight": 0.01,
         "slots": 1,
-        "stack": 30,
+        "stack": 15,
         "value": 4,
         "sources": [
           "military",
@@ -576,19 +603,23 @@
           "dock",
           "ruin"
         ],
-        "loot_qty": [
-          8,
-          20
-        ]
+        "loot_mags": [
+          1,
+          2
+        ],
+        "effects": {
+          "caliber": "9mm",
+          "rounds": 15
+        }
       },
       {
         "id": "ammo_12g",
-        "name": "12 號霰彈",
+        "name": "12 號霰彈盒",
         "category": "ammo",
         "rarity": "common",
         "weight": 0.05,
         "slots": 1,
-        "stack": 10,
+        "stack": 5,
         "value": 20,
         "sources": [
           "military",
@@ -597,14 +628,18 @@
           "street",
           "ruin"
         ],
-        "loot_qty": [
-          3,
-          6
-        ]
+        "loot_mags": [
+          1,
+          2
+        ],
+        "effects": {
+          "caliber": "12 號霰彈",
+          "rounds": 5
+        }
       },
       {
         "id": "ammo_556",
-        "name": "5.56 子彈",
+        "name": "5.56 彈匣",
         "category": "ammo",
         "rarity": "rare",
         "weight": 0.012,
@@ -617,10 +652,36 @@
           "civic",
           "station"
         ],
-        "loot_qty": [
-          10,
-          30
-        ]
+        "loot_mags": [
+          1,
+          1
+        ],
+        "effects": {
+          "caliber": "5.56",
+          "rounds": 30
+        }
+      },
+      {
+        "id": "ammo_762",
+        "name": "7.62 彈匣",
+        "category": "ammo",
+        "rarity": "rare",
+        "weight": 0.025,
+        "slots": 1,
+        "stack": 5,
+        "value": 30,
+        "sources": [
+          "military",
+          "landmark"
+        ],
+        "loot_mags": [
+          1,
+          1
+        ],
+        "effects": {
+          "caliber": "7.62",
+          "rounds": 5
+        }
       },
       {
         "id": "wood_board",
@@ -861,7 +922,8 @@
         ],
         "effects": {
           "stamina": 40,
-          "free": true
+          "free": true,
+          "heal": 15
         }
       },
       {
@@ -878,7 +940,8 @@
         ],
         "effects": {
           "stamina": 25,
-          "free": true
+          "free": true,
+          "heal": 10
         }
       },
       {
@@ -897,7 +960,8 @@
         ],
         "effects": {
           "stamina": 10,
-          "free": true
+          "free": true,
+          "heal": 5
         }
       },
       {
@@ -1409,7 +1473,16 @@
           "text": ""
         },
         "kit": {
-          "items": []
+          "items": [
+            [
+              "sniper_rifle",
+              1
+            ],
+            [
+              "ammo_762",
+              10
+            ]
+          ]
         }
       },
       "doctor": {
@@ -1491,6 +1564,12 @@
         "level": 2
       },
       {
+        "id": "ammo_762",
+        "price": 150,
+        "qty": 5,
+        "level": 2
+      },
+      {
         "id": "ammo_12g",
         "price": 100,
         "qty": 5,
@@ -1514,6 +1593,11 @@
       {
         "id": "rifle",
         "price": 1000,
+        "level": 2
+      },
+      {
+        "id": "sniper_rifle",
+        "price": 1500,
         "level": 2
       },
       {
@@ -1665,7 +1749,7 @@
             ],
             [
               "ammo_9mm",
-              15
+              30
             ],
             [
               "bat",
@@ -1685,7 +1769,7 @@
             ],
             [
               "ammo_9mm",
-              10
+              15
             ]
           ]
         },
@@ -1884,7 +1968,7 @@
           ],
           [
             "ammo_9mm",
-            6
+            15
           ]
         ],
         "loaded": {
@@ -1927,7 +2011,7 @@
           ],
           [
             "ammo_556",
-            10
+            30
           ]
         ],
         "loaded": {

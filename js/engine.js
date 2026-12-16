@@ -61,18 +61,15 @@
       }
       return best;
     },
-    // 身上最好的那個背包不佔格；多帶的背包照 slots 佔格
+    // 背包裡的東西佔幾格（穿著的背包放在 actor.backpack，不在這裡面）
     slotsUsed(stacks) {
-      const worn = inv.bestBackpack(stacks);
       return stacks.reduce((used, s) => {
         const it = item(s.item_id);
-        const n = Math.ceil(s.qty / it.stack) - (s.item_id === worn ? 1 : 0);
-        return used + n * it.slots;
+        return used + Math.ceil(s.qty / it.stack) * it.slots;
       }, 0);
     },
-    capacity(actor) {
-      const worn = inv.bestBackpack(actor.inventory);
-      let cap = worn ? item(worn).effects.capacity : D().settings.player.base_slots;
+    capacity(actor, backpack = actor.backpack) {
+      let cap = backpack ? item(backpack).effects.capacity : D().settings.player.base_slots;
       if (actor.profession) cap += D().professions[actor.profession].passive.extra_slots || 0;
       return cap;
     },
@@ -143,6 +140,7 @@
     for (let i = RARITY.indexOf(rarity); i >= 0 && !pool.length; i--) pool = fromHere(RARITY[i]);
     if (!pool.length) pool = D().items.filter((it) => it.rarity === "common");
     const it = rng.choice(pool);
+    if (it.loot_mags) return { item_id: it.id, qty: rng.int(it.loot_mags[0], it.loot_mags[1]) * it.effects.rounds }; // 整個彈匣
     const [lo, hi] = it.loot_qty || [1, 1];
     return { item_id: it.id, qty: rng.int(lo, hi) };
   }
@@ -234,6 +232,7 @@
       const kit = d.professions[profession].kit;
       for (const [id, qty] of [...(kit.items || []), ...stashItems]) inv.add(p.inventory, id, qty);
       inv.add(p.inventory, "gold", gold);
+      g.wearBestBackpack(p);
       for (const t of stashVehicles) g.spawnVehicle(t, px, py, 1);
       for (const kv of kit.vehicles || []) g.spawnVehicle(kv.type, px, py, kv.fuel_ratio ?? 1);
 
@@ -267,6 +266,36 @@
       return g;
     }
 
+    /** 把背包類物品從背包裡拿出來：穿上最大的，其他放在腳邊。 */
+    wearBestBackpack(a) {
+      const packs = a.inventory.filter((s) => item(s.item_id).category === "backpack");
+      if (!packs.length) return;
+      const c = this.cell(a.x, a.y);
+      for (const { item_id: id, qty } of packs.map((s) => ({ ...s }))) { // 先複製：remove 會把原本那疊改成 0
+        inv.remove(a.inventory, id, qty);
+        for (let i = 0; i < qty; i++) {
+          if (!a.backpack || item(id).effects.capacity > item(a.backpack).effects.capacity) {
+            if (a.backpack) inv.add(c.ground, a.backpack, 1);
+            a.backpack = id;
+          } else inv.add(c.ground, id, 1);
+        }
+      }
+    }
+
+    /** 換背包：裡面的東西直接繼承；換小的時放不下就不能換。舊背包留在地上。 */
+    swapBackpack(a, id) {
+      const c = this.cell(a.x, a.y), it = item(id);
+      const used = inv.slotsUsed(a.inventory), cap = inv.capacity(a, id);
+      if (used > cap) {
+        throw new ActionError(`換成${it.name}（${cap} 格）會裝不下：你現在用了 ${used} 格，先丟掉 ${used - cap} 格的東西再換。`);
+      }
+      inv.remove(c.ground, id, 1);
+      const old = a.backpack;
+      if (old) inv.add(c.ground, old, 1);
+      a.backpack = id;
+      if (a.isPlayer) this.say(`你換上了${it.name}（${cap} 格），東西都搬過去了` + (old ? `，${item(old).name}留在地上。` : "。"), "success");
+    }
+
     spawnNpcs() {
       const d = D(), diff = d.settings.difficulty[this.difficulty];
       let n = 0;
@@ -289,11 +318,12 @@
       }
     }
 
-    /** 出生點旁邊（同格或相鄰）保證停一台腳踏車或機車，地圖上直接看得到。 */
+    /** 出生點附近保證停一台腳踏車或機車（最近的可停車格；山區、公園停不了車），地圖上直接看得到。 */
     spawnNearbyVehicle(px, py) {
-      const spots = [[px, py], ...Object.values(DIRS).map(([dx, dy]) => [px + dx, py + dy])]
-        .filter(([x, y]) => this.inBounds(x, y) && D().map.types[this.cell(x, y).type].vehicle);
-      const [x, y] = this.rng.choice(spots);
+      const road = Object.values(this.cells).filter((c) => D().map.types[c.type].vehicle);
+      const dist = (c) => Math.abs(c.x - px) + Math.abs(c.y - py);
+      const best = Math.min(...road.map(dist));
+      const { x, y } = this.rng.choice(road.filter((c) => dist(c) === best));
       const v = this.spawnVehicle(this.rng.random() < 0.5 ? "bicycle" : "motorcycle", x, y, 0.4 + this.rng.random() * 0.4);
       this.knownVehicles[v.id] = true;
     }
@@ -323,7 +353,7 @@
         isPlayer: !!opt.isPlayer, kind: opt.kind || "survivor", npcType: opt.npcType || null,
         profession: opt.profession || null, personality: opt.personality || null, status: "alive",
         vehicleId: null, extractPoint: null, extractProgress: 0, skillUsed: false, oxygenTurns: 0,
-        leaveTurn: opt.leaveTurn ?? 99, deathCause: null,
+        leaveTurn: opt.leaveTurn ?? 99, deathCause: null, backpack: null,
         loaded: {}, wear: {}, weapon: null, bleeding: false, hidden: false, observing: false,
         combat: null, noise: null, heard: null };
       this.actors[id] = a;
@@ -357,10 +387,12 @@
       return this.vehicles[id];
     }
     vcfg(a) { return a.vehicleId ? D().vehicles.vehicles[this.vehicles[a.vehicleId].type] : null; }
+    /** 身上總重：背包裡的東西 + 穿著的背包。 */
+    weightOf(a) { return Math.round((inv.weight(a.inventory) + (a.backpack ? item(a.backpack).weight : 0)) * 1000) / 1000; }
     weightLimit(a) { return a.vehicleId ? this.vcfg(a).weight_limit : D().vehicles.on_foot.weight_limit; }
     moveSteps(a) {
       if (a.vehicleId) return this.vcfg(a).steps;
-      return inv.weight(a.inventory) <= D().vehicles.on_foot.run.max_weight && a.stamina > 0 ? 2 : 1;
+      return this.weightOf(a) <= D().vehicles.on_foot.run.max_weight && a.stamina > 0 ? 2 : 1;
     }
     covered(x, y) { return zone.covered(this.squares, this.turn, x, y); }
     extractionAt(x, y) {
@@ -480,18 +512,26 @@
       if (p.combat) throw new ActionError("戰鬥中沒空撿東西。");
       const have = inv.count(c.ground, id);
       if (!have) throw new ActionError("地上沒有這個東西。");
+      if (item(id).category === "backpack") return this.swapBackpack(p, id);
       const want = qty == null ? have : Math.min(qty, have);
       const n = inv.maxFit(p, id, want);
       if (!n) throw new ActionError("背包格數不夠了。");
-      const before = inv.capacity(p);
       inv.remove(c.ground, id, n);
       inv.add(p.inventory, id, n);
       this.say(`撿起 ${item(id).name} ×${n}` + (n < want ? "（放不下的留在地上）" : ""), "loot");
-      if (inv.capacity(p) > before) this.say(`你換上了${item(id).name}，背包變成 ${inv.capacity(p)} 格！`, "success");
     }
 
     drop(id, qty = null) {
-      const p = this.player, have = inv.count(p.inventory, id);
+      const p = this.player;
+      if (id === p.backpack && !inv.count(p.inventory, id)) {
+        const base = inv.capacity(p, null), used = inv.slotsUsed(p.inventory);
+        if (used > base) throw new ActionError(`卸下背包後只剩 ${base} 格，你用了 ${used} 格，先丟掉 ${used - base} 格的東西。`);
+        inv.add(this.cell(p.x, p.y).ground, id, 1);
+        p.backpack = null;
+        this.say(`你卸下了${item(id).name}。`);
+        return;
+      }
+      const have = inv.count(p.inventory, id);
       if (!have) throw new ActionError("你身上沒有這個東西。");
       const n = qty == null ? have : Math.min(qty, have);
       const c = this.cell(p.x, p.y);
@@ -519,23 +559,26 @@
       if (!w || !w.ammo) throw new ActionError(`${item(id).name}不用裝子彈。`);
       return w;
     }
-    load(a, id, qty) {
+    /** 換彈匣：槍裡剩的子彈先退回，再裝上一個滿的彈匣（不夠滿就裝剩下的）。 */
+    load(a, id) {
       const w = this.gunInfo(a, id);
       const loaded = a.loaded[id] || 0, have = inv.count(a.inventory, w.ammo);
       if (loaded >= w.mag) throw new ActionError(`${item(id).name}已經裝滿了（${loaded}/${w.mag}）。`);
-      if (!have) throw new ActionError(`沒有${item(w.ammo).name}。`);
-      const n = Math.min(w.mag - loaded, have, qty == null ? Infinity : Math.max(1, Math.floor(qty)));
+      if (have + loaded <= loaded || !have) throw new ActionError(`沒有${item(w.ammo).name}（${item(id).name}要用 ${this.caliber(w.ammo)}）。`);
+      inv.add(a.inventory, w.ammo, loaded); // 舊彈匣退回
+      const n = Math.min(w.mag, inv.count(a.inventory, w.ammo));
       inv.remove(a.inventory, w.ammo, n);
-      a.loaded[id] = loaded + n;
-      if (a.isPlayer) this.say(`把 ${n} 發${item(w.ammo).name}裝進${item(id).name}（${a.loaded[id]}/${w.mag}）。`);
+      a.loaded[id] = n;
+      if (a.isPlayer) this.say(`${item(id).name}換上新彈匣（${n}/${w.mag}）。`);
     }
+    caliber(ammoId) { return item(ammoId).effects?.caliber || item(ammoId).name; }
     unload(a, id) {
       const w = this.gunInfo(a, id), n = a.loaded[id] || 0;
       if (!n) throw new ActionError(`${item(id).name}裡沒有子彈。`);
       if (!inv.fits(a, w.ammo, n)) throw new ActionError("背包格數不夠放退出來的子彈。");
       delete a.loaded[id];
       inv.add(a.inventory, w.ammo, n);
-      if (a.isPlayer) this.say(`從${item(id).name}退出 ${n} 發子彈。`);
+      if (a.isPlayer) this.say(`從${item(id).name}卸下彈匣（${n} 發）。`);
     }
     equip(a, id) {
       if (!id) { a.weapon = null; this.say("改成自動選擇武器。"); return; }
@@ -548,7 +591,7 @@
     move(a, dir, mode, steps) {
       if (!DIRS[dir]) throw new ActionError("請選擇方向（北／南／東／西）。");
       const [dx, dy] = DIRS[dir], d = D(), foot = d.vehicles.on_foot;
-      const weight = inv.weight(a.inventory);
+      const weight = this.weightOf(a);
       const v = a.vehicleId ? this.vehicles[a.vehicleId] : null;
       let maxSteps, label, fuelCost = 0, cfg = null;
       if (v) {
@@ -605,8 +648,15 @@
         delete this.intuition[key(a.x, a.y)];
       } else {
         for (const s of found) {
+          if (item(s.item_id).category === "backpack") {
+            inv.add(c.ground, s.item_id, s.qty);
+            if (!a.backpack || item(s.item_id).effects.capacity > item(a.backpack).effects.capacity) {
+              try { this.swapBackpack(a, s.item_id); } catch { /* 裝不下就算了 */ }
+            }
+            continue;
+          }
           // AI 只撿得動的量：格數放得下、而且不超過徒步負重上限
-          const room = this.weightLimit(a) - inv.weight(a.inventory), w = item(s.item_id).weight;
+          const room = this.weightLimit(a) - this.weightOf(a), w = item(s.item_id).weight;
           const n = Math.min(inv.maxFit(a, s.item_id, s.qty), w > 0 ? Math.max(0, Math.floor(room / w)) : s.qty);
           inv.add(a.inventory, s.item_id, n);
           inv.add(c.ground, s.item_id, s.qty - n);
@@ -725,7 +775,7 @@
       v.driverId = null; a.vehicleId = null;
       const limit = D().vehicles.on_foot.weight_limit, c = this.cell(a.x, a.y), dropped = [];
       for (const s of [...a.inventory].reverse()) {
-        const w = inv.weight(a.inventory);
+        const w = this.weightOf(a);
         if (w <= limit) break;
         const n = Math.min(s.qty, Math.max(1, Math.ceil((w - limit) / item(s.item_id).weight)));
         inv.remove(a.inventory, s.item_id, n);
@@ -1090,6 +1140,7 @@
       if (a.vehicleId) { this.vehicles[a.vehicleId].driverId = null; a.vehicleId = null; }
       for (const [id, n] of Object.entries(a.loaded)) inv.add(c.ground, item(id).effects.weapon.ammo, n);
       a.loaded = {};
+      if (a.backpack) { inv.add(c.ground, a.backpack, 1); a.backpack = null; }
       const loot = a.inventory.map((s) => ({ ...s }));
       for (const s of a.inventory) inv.add(c.ground, s.item_id, s.qty);
       a.inventory = [];
@@ -1138,7 +1189,7 @@
       const d = D(), p = this.player, c = this.cell(p.x, p.y);
       const prof = d.professions[p.profession];
       const veh = p.vehicleId ? this.vehicles[p.vehicleId] : null;
-      const weight = inv.weight(p.inventory);
+      const weight = this.weightOf(p);
       const current = this.weaponFor(p);
       const itemView = (s, owner) => {
         const it = item(s.item_id), eff = it.effects || {}, w = eff.weapon;
@@ -1148,10 +1199,18 @@
           capacity: eff.capacity || null };
         if (owner && w) {
           v.weapon = { equipped: p.weapon === s.item_id, dmg: w.dmg };
-          if (w.ammo) Object.assign(v.weapon, { loaded: p.loaded[s.item_id] || 0, mag: w.mag, ammo: w.ammo,
-            ammoName: item(w.ammo).name, ammoHave: inv.count(p.inventory, w.ammo) });
+          if (w.ammo) {
+            const rounds = inv.count(p.inventory, w.ammo);
+            Object.assign(v.weapon, { loaded: p.loaded[s.item_id] || 0, mag: w.mag, ammo: w.ammo, caliber: this.caliber(w.ammo),
+              ammoName: item(w.ammo).name, mags: Math.floor(rounds / w.mag), loose: rounds % w.mag });
+          }
         }
         if (owner && (eff.reduction || eff.block)) v.durability = p.wear[s.item_id] ?? (eff.block || eff.durability);
+        if (it.category === "ammo") {
+          const per = eff.rounds || it.stack;
+          Object.assign(v, { caliber: eff.caliber, rounds: s.qty, perMag: per, mags: Math.floor(s.qty / per), loose: s.qty % per });
+        }
+        if (w && w.ammo) v.caliber = this.caliber(w.ammo);
         return v;
       };
       const vehView = (v) => {
@@ -1178,6 +1237,7 @@
           weight, weightLimit: this.weightLimit(p),
           canRun: weight <= d.vehicles.on_foot.run.max_weight && p.stamina > 0 && !veh,
           slotsUsed: inv.slotsUsed(p.inventory), capacity: inv.capacity(p),
+          backpack: p.backpack ? { id: p.backpack, name: item(p.backpack).name, capacity: inv.capacity(p), weight: item(p.backpack).weight } : null,
           inventory: p.inventory.map((s) => itemView(s, true)), vehicle: veh ? vehView(veh) : null,
           extractProgress: p.extractProgress, oxygenTurns: p.oxygenTurns, gold: inv.count(p.inventory, "gold"),
           bleeding: p.bleeding, hidden: p.hidden,
@@ -1211,6 +1271,6 @@
     }
   }
 
-  Game.VERSION = 4; // 存檔格式版本：改了遊戲狀態結構就加一，舊的進行中場次會被丟掉
+  Game.VERSION = 5; // 存檔格式版本：改了遊戲狀態結構就加一，舊的進行中場次會被丟掉
   root.FH = { Game, ActionError, RNG, inv, zone, generateSquares, contains, item, drawCard, drawSearch };
 })(typeof window !== "undefined" ? window : globalThis);
