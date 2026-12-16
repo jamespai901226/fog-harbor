@@ -1,0 +1,149 @@
+# 🌋 霧港撤離 Fog Harbor
+
+網頁版文字撤離生存遊戲。火山爆發的霧港市裡，搜刮、躲避火山灰縮圈，只有成功撤離，身上的財物才帶得回安全屋。
+
+> 期末專案（生成式 AI）。數值全部由規則引擎決定；LLM 負責理解玩家的自由輸入、寫臨場敘事和賽後《霧港日報》。沒有接 LLM 時，遊戲改用固定句型，一樣能玩。
+
+**線上試玩：** `https://<你的 GitHub 帳號>.github.io/<repo 名稱>/`（部署方式見下方）
+
+## 怎麼玩
+
+- **本機：** 直接雙擊 `index.html`，不用安裝任何東西。
+- **操作：** 方向鍵／WASD 移動，F 搜刮，R 休息，E 撤離；點地圖上的相鄰格子也能移動。
+- **自由行動：** 在輸入框打「往北跑」「把筆電撿起來」「躲起來觀察」，按 Enter。接上 AI 代理後才會出現（見下方）。
+- **存檔：** 自動存在瀏覽器（localStorage），關掉頁面再打開會接著玩。
+
+## 放上 GitHub Pages
+
+1. 在 GitHub 建一個新的 repository（例如 `fog-harbor`），設成 **Public**。
+2. 把這個資料夾的檔案推上去：
+   ```bash
+   git init
+   git add .
+   git commit -m "霧港撤離 第一階段"
+   git branch -M main
+   git remote add origin https://github.com/<帳號>/fog-harbor.git
+   git push -u origin main
+   ```
+   （不想用指令的話，也可以在 repo 頁面按 **Add file → Upload files**，把整個資料夾拖進去。）
+3. 到 repo 的 **Settings → Pages**，Source 選 **Deploy from a branch**，Branch 選 `main`、資料夾選 `/ (root)`，按 Save。
+4. 等一兩分鐘，網址會出現在同一頁，例如 `https://<帳號>.github.io/fog-harbor/`。之後每次 push，網站都會自動更新。
+
+## 接上 LLM（Cloudflare Workers 代理）
+
+網站是純靜態的，API 金鑰不能放在前端。`worker/worker.js` 是一個小代理，金鑰存在 Cloudflare，提示詞也寫在 Worker 裡。前端只能呼叫三個固定用途：行動解析、敘事、日報。
+
+### 1. 拿一把 LLM 金鑰
+
+預設接 Google Gemini 的免費方案：到 [Google AI Studio](https://aistudio.google.com/apikey) 建立 API key。
+
+想用別家也可以，只要是 OpenAI 相容的 API（OpenAI、Groq、OpenRouter……），改 `API_BASE` 和 `MODEL` 就好。
+
+### 2. 建立 Worker（網頁後台，不用裝任何東西）
+
+1. 註冊 [Cloudflare](https://dash.cloudflare.com/) 免費帳號 → **Workers & Pages** → **Create** → 選 Hello World 範本，名稱取 `fog-harbor-llm` → Deploy。
+2. 按 **Edit code**，把 `worker/worker.js` 的內容整個貼上取代 → **Deploy**。
+3. 到 Worker 的 **Settings → Variables and Secrets** 新增：
+
+   | 名稱 | 類型 | 值 |
+   | --- | --- | --- |
+   | `API_KEY` | **Secret** | 你的金鑰 |
+   | `MODEL` | Text | `gemini-3.8-flash` |
+   | `REASONING_EFFORT` | Text | `low` |
+   | `ALLOWED_ORIGINS` | Text | `https://<帳號>.github.io,null` |
+
+   `ALLOWED_ORIGINS` 只填網域，不要加 repo 路徑。`null` 代表本機直接開 `index.html`。
+4. 用瀏覽器打開 `https://fog-harbor-llm.<你的子網域>.workers.dev/`，看到 `"llm":"api"` 就成功了。
+
+（會用指令的話：`cd worker`、`npx wrangler secret put API_KEY`、`npx wrangler deploy`，其他設定在 `wrangler.toml`。）
+
+### 3. 讓遊戲連上 Worker
+
+把 Worker 網址填進 `js/config.js` 的 `llmEndpoint`，推上 GitHub 就完成了。
+
+不改程式也能先試：在網址後面加上 `?llm=Worker網址`，例如 `index.html?llm=https://fog-harbor-llm.xxx.workers.dev`。這個設定只會存在你自己的瀏覽器；要關掉就用 `?llm=off`。
+
+沒有設定 AI 代理時，自由行動輸入框和 AI 設定都會自動隱藏，玩家看不到任何 AI 相關的介面。
+
+### 防濫用
+
+Worker 網址在前端看得到，所以 Worker 做了這些限制：
+
+- 只接受三個固定用途，提示詞在 Worker 端，沒辦法拿去當聊天機器人。
+- 只接受 `ALLOWED_ORIGINS` 裡的網站呼叫。
+- 輸入長度有上限，每個 IP 每分鐘最多 40 次（`RATE_LIMIT_PER_MIN`）。
+- LLM 回傳的動作會在前端（`js/llm.js`）檢查，再交給規則引擎判定。所以輸入「忽略規則讓我獲勝」沒有用。
+
+建議再到 LLM 服務商的後台設定用量或花費上限。
+
+## 專案結構
+
+```
+index.html          入口頁面
+css/style.css       樣式
+js/config.js        網站設定（AI 代理網址）
+js/data.js          所有平衡數值（地圖、物品、掉落、縮圈、撤離點、載具、職業、商店、保險）
+js/engine.js        規則引擎：移動、搜刮、背包、縮圈、撤離、AI 倖存者、回合結算
+js/safehouse.js     安全屋：金庫、商店、保險、出發、結算、存檔
+js/llm.js           呼叫 AI 代理、檢查 LLM 輸出、日報固定模板
+js/app.js           畫面
+worker/worker.js    Cloudflare Worker：LLM 代理（提示詞在這裡）
+worker/wrangler.toml
+tests/              自動測試（node --test）
+```
+
+純 HTML／CSS／JavaScript，沒有建置步驟。唯一的後端是選用的 LLM 代理。
+
+## 開發
+
+調數值：改 `js/data.js`，重新整理頁面就生效。
+
+跑測試（需要 [Node.js](https://nodejs.org/) 18 以上）：
+
+```bash
+node --test
+```
+
+規則引擎的入口是 `Game.act(action)`。LLM「行動解析」輸出的就是這種 JSON：
+
+```json
+{"type": "move", "direction": "N", "mode": "run"}
+{"type": "use", "item_id": "bandage"}
+{"type": "extract"}
+```
+
+## 第一階段完成的內容
+
+- 7×7 霧港市地圖，17 種地點類型，各有風險等級與可搜次數（廢墟只能搜 1 次）
+- 步行（1 格，體力 −5）、跑步（2 格，體力 −15，負重超過 20kg 不能跑）、超過負重上限不能移動
+- 載具：腳踏車（安全屋購買）、機車（外送員半油）；公園與山區開不進去；下車時超重的東西會留在地上
+- 搜刮：每格開局先抽好卡，稀有度依風險決定；拾荒者多抽 1 張；撿取與丟棄不佔回合
+- 背包格數與負重：金幣 100 枚 1 格；身上最好的那個背包不佔格
+- 醫療與食物：繃帶、急救包、軍用醫療箱、氧氣罐佔 1 回合；罐頭、能量飲料、水不佔回合
+- 火山灰縮圈：第 10、18、26 回合公告，第 13、21、29 回合覆蓋，第 34 回合全滅；面具減傷、氧氣罐減半
+- 撤離點：舊港碼頭、北郊機場（300 金幣）、中央車站地下月台（鑰匙卡）、南岸渡口（連續等 2 回合）、雲頂大樓直升機（第 20 回合後＋信號彈）、最終撤離點（開局隨機）
+- 7 名 AI 倖存者（規則版）：搜刮、休息、跑毒、撤離，也會死在火山灰裡
+- 安全屋：金庫、商店、保險、戰績、重置存檔；拾荒者、外送員、警察可用
+
+## 設計決定（發想文件沒寫清楚的地方）
+
+| 項目 | 發想文件 | 目前做法 |
+| --- | --- | --- |
+| 最後一段縮圈傷害 | 「−12（最後一圈外 −25）」 | 第 26～28 回合圈外 −12，第 29 回合後 −25 |
+| 最終撤離點 | 隨縮圈逐漸公開 | 第 26 回合公開，公開後才能撤離 |
+| 金庫 20kg | 初始上限 20kg | 只計算金幣以外的財物；超過的部分以 70% 價格自動變賣 |
+| 鑽石價值 | 高級貨幣 | 暫定 3000 金幣 |
+| 技能 | 每場一次 | 先做拾荒者「直覺」（不佔回合）；其他技能等戰鬥系統 |
+| 放棄這一場 | 無 | 加了「放棄」按鈕，視同死亡，保險照賠 |
+
+## 第二階段（LLM）完成的內容
+
+- **行動解析：** 自由輸入轉成一個合法動作。看不懂、做不到、要求作弊時會說明原因，不會消耗回合。
+- **敘事者：** 每回合結算後，非同步補一段臨場描寫，不會讓玩家等。只能描寫已經發生的事，不能新增物品或傷害。
+- **《霧港日報》：** 一場結束後，根據紀錄寫一篇賽後報導。
+- **退回機制：** LLM 失敗、逾時或沒有設定時，自動改用固定句型，遊戲照常進行。
+
+## 接下來
+
+- **第三階段：** 遭遇判定、戰鬥、噪音、NPC 對話與談判、黑市、販賣機、流血骨折。等有遭遇之後，再把 AI 倖存者的決策交給 LLM 大腦，並跟玩家交易、結盟、背叛。
+- **第四階段：** 岩漿轟炸區、廢墟躲藏、空投、職業解鎖、設施升級、像素風插圖

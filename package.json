@@ -1,0 +1,9 @@
+{
+  "name": "fog-harbor",
+  "version": "0.1.0",
+  "description": "霧港撤離：網頁版文字撤離生存遊戲",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
