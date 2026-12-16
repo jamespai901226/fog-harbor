@@ -1,0 +1,133 @@
+// 霧港撤離：前端呼叫 LLM 代理（Cloudflare Worker）。
+// LLM 只負責「理解」與「敘事」：它回傳的動作一律在這裡檢查過，再交給規則引擎判定。
+(function (root) {
+  "use strict";
+  const DIR_NAMES = { N: "北", S: "南", E: "東", W: "西" };
+  const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+  const SIMPLE = ["search", "rest", "wait", "extract", "enter_vehicle", "exit_vehicle", "skill"];
+  const OVERRIDE_KEY = "fogharbor.llmEndpoint";
+
+  const store = () => (typeof localStorage !== "undefined" ? localStorage : null);
+
+  function endpoint() {
+    const override = store()?.getItem(OVERRIDE_KEY);
+    return (override || root.FH_CONFIG?.llmEndpoint || "").trim().replace(/\/+$/, "");
+  }
+  function setEndpoint(url) {
+    const s = store();
+    if (!s) return;
+    if (url) s.setItem(OVERRIDE_KEY, url.trim()); else s.removeItem(OVERRIDE_KEY);
+  }
+  const enabled = () => !!endpoint();
+
+  async function call(path, body) {
+    const url = endpoint();
+    if (!url) throw new Error("還沒設定 AI 代理網址");
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), root.FH_CONFIG?.timeoutMs || 20000);
+    try {
+      const res = await fetch(url + path, body === undefined ? { signal: ctrl.signal } : {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `AI 代理回應 ${res.status}`);
+      return data;
+    } catch (e) {
+      if (e.name === "AbortError") throw new Error("AI 回應逾時");
+      if (e instanceof TypeError) throw new Error("連不到 AI 代理"); // 網路斷線、網址錯誤或被 CORS 擋下
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // ---------------------------------------------------------------- 給「行動解析」看的狀態
+  function parseContext(game) {
+    const v = game.view(), p = v.player, loc = v.location;
+    const dirs = {};
+    for (const [d, [dx, dy]] of Object.entries(DIRS)) {
+      const x = p.x + dx, y = p.y + dy;
+      if (game.inBounds(x, y)) dirs[d] = `${DIR_NAMES[d]}：${game.cell(x, y).name}`;
+    }
+    return {
+      turn: v.turn, location: loc.name, hp: p.hp, stamina: p.stamina,
+      in_vehicle: p.vehicle ? p.vehicle.name : null,
+      vehicle_here: loc.vehicles.filter((x) => !x.occupied).map((x) => x.name),
+      can_run: p.canRun, extraction_here: loc.extraction ? loc.extraction.name : null,
+      skill: p.skill.used ? null : p.skill.name,
+      available_directions: dirs,
+      inventory: p.inventory.map((i) => ({ id: i.id, name: i.name, qty: i.qty })),
+      ground: loc.ground.map((i) => ({ id: i.id, name: i.name, qty: i.qty })),
+    };
+  }
+
+  /** 檢查 LLM 給的動作是否合法；只留下引擎認得的欄位。 */
+  function validate(game, raw) {
+    const a = raw && typeof raw === "object" ? raw : {};
+    const p = game.player;
+    const has = (list, id) => list.some((s) => s.item_id === id);
+    if (SIMPLE.includes(a.type)) return { ok: true, action: { type: a.type } };
+    if (a.type === "move") {
+      if (!DIRS[a.direction]) return { ok: false, reason: "看不出要往哪個方向。" };
+      const mode = p.vehicleId ? "vehicle" : a.mode === "run" ? "run" : "walk";
+      return { ok: true, action: { type: "move", direction: a.direction, mode } };
+    }
+    if (a.type === "use" || a.type === "drop") {
+      if (!has(p.inventory, a.item_id)) return { ok: false, reason: "你身上沒有那樣東西。" };
+      return { ok: true, action: { type: a.type, item_id: a.item_id } };
+    }
+    if (a.type === "pickup") {
+      if (!has(game.cell(p.x, p.y).ground, a.item_id)) return { ok: false, reason: "地上沒有那樣東西。" };
+      return { ok: true, action: { type: "pickup", item_id: a.item_id } };
+    }
+    return { ok: false, reason: null };
+  }
+
+  async function parse(game, text) {
+    const out = await call("/parse", { text: String(text).slice(0, 200), context: parseContext(game) });
+    const v = validate(game, out.action);
+    return { ...v, reply: out.reply || "" };
+  }
+
+  // ---------------------------------------------------------------- 敘事者
+  async function narrate(game, turn, events) {
+    const v = game.view();
+    const out = await call("/narrate", {
+      context: { turn, location: v.location.name, location_type: v.location.label, hp: v.player.hp,
+        stamina: v.player.stamina, in_ash: v.zone.playerInAsh, end_turn: v.endTurn },
+      events: events.slice(-20),
+    });
+    return out.text;
+  }
+
+  // ---------------------------------------------------------------- 《霧港日報》
+  function reportContext(game) {
+    const r = game.result, p = game.view().player;
+    return {
+      profession: p.professionName, outcome: r.outcome === "extracted" ? "撤離成功" : "死亡",
+      turn: r.turn, extract_point: r.point || null, cause: r.cause || null,
+      valuables: (r.valuables || []).map((x) => `${root.FH.item(x.item_id).name}×${x.qty}`),
+      total_value: r.totalValue || 0,
+    };
+  }
+  const reportEvents = (game) =>
+    game.log.filter((e) => ["loot", "zone", "danger", "success", "story"].includes(e.kind)).slice(-40).map((e) => `T${e.turn} ${e.text}`);
+
+  async function report(game) {
+    return call("/report", { context: reportContext(game), events: reportEvents(game) });
+  }
+
+  function templateReport(game) {
+    const c = reportContext(game);
+    if (c.outcome === "撤離成功") {
+      const loot = c.valuables.length ? `帶著${c.valuables.join("、")}` : "幾乎兩手空空";
+      return { title: `${c.profession}${c.extract_point}脫險`,
+        body: `【本報訊】屯岳火山爆發後第 ${c.turn} 回合，一名${c.profession}${loot}，從${c.extract_point}撤離霧港市。據估計，這批財物價值約 ${c.total_value} 金幣。火山灰仍在擴散，當局呼籲尚未撤離的市民盡速前往撤離點。` };
+    }
+    return { title: `又一名${c.profession}未能撤離`,
+      body: `【本報訊】一名${c.profession}於第 ${c.turn} 回合${c.cause}。搜救人員表示，火山灰中的遺物恐怕已無法尋回。這是本次撤離行動中又一起不幸事件。` };
+  }
+
+  root.FH.llm = { endpoint, setEndpoint, enabled, health: () => call("/"), parse, validate, parseContext,
+    narrate, report, templateReport, reportContext };
+})(typeof window !== "undefined" ? window : globalThis);

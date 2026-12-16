@@ -1,0 +1,1418 @@
+// 霧港撤離：所有平衡數值都在這個檔案。試玩後直接改這裡，不用動程式。
+// （用 <script> 載入而不是 JSON，這樣雙擊 index.html 也能開。）
+(function (root) {
+  root.FH_DATA = {
+    map: {
+      "width": 7,
+      "height": 7,
+      "cells": [
+        [
+          "舊港碼頭",
+          "北郊溫泉",
+          "屯岳纜車站",
+          "火山觀測站",
+          "山腳住宅",
+          "北市場",
+          "北嶺"
+        ],
+        [
+          "河堤",
+          "老街夜市",
+          "北站",
+          "天宮廟",
+          "北郊機場",
+          "巨蛋",
+          "東站"
+        ],
+        [
+          "河堤",
+          "舊城門",
+          "中央車站",
+          "文創園區",
+          "電子街",
+          "市民大道",
+          "廢墟E"
+        ],
+        [
+          "河堤",
+          "西町商圈",
+          "中央醫院",
+          "廢墟A",
+          "新生站",
+          "紀念館",
+          "市政廣場"
+        ],
+        [
+          "古廟",
+          "市政總署",
+          "中央銀行",
+          "紀念公園",
+          "森林公園",
+          "影城百貨",
+          "雲頂大樓"
+        ],
+        [
+          "舊市區",
+          "植物園",
+          "廢墟B",
+          "師範夜市",
+          "科技大樓",
+          "廢墟C",
+          "望月山"
+        ],
+        [
+          "青年公園",
+          "南郊",
+          "南岸渡口",
+          "霧港大學",
+          "廢墟D",
+          "富陽山",
+          "南嶺"
+        ]
+      ],
+      "location_types": {
+        "舊港碼頭": "dock",
+        "北郊溫泉": "residential",
+        "屯岳纜車站": "station",
+        "火山觀測站": "civic",
+        "山腳住宅": "residential",
+        "北市場": "market",
+        "北嶺": "mountain",
+        "河堤": "riverside",
+        "老街夜市": "market",
+        "北站": "station",
+        "天宮廟": "temple",
+        "北郊機場": "military",
+        "巨蛋": "civic",
+        "東站": "station",
+        "舊城門": "street",
+        "中央車站": "station",
+        "文創園區": "street",
+        "電子街": "electronics",
+        "市民大道": "street",
+        "廢墟E": "ruin",
+        "西町商圈": "market",
+        "中央醫院": "hospital",
+        "廢墟A": "ruin",
+        "新生站": "station",
+        "紀念館": "civic",
+        "市政廣場": "street",
+        "古廟": "temple",
+        "市政總署": "military",
+        "中央銀行": "vault",
+        "紀念公園": "park",
+        "森林公園": "park",
+        "影城百貨": "market",
+        "雲頂大樓": "landmark",
+        "舊市區": "residential",
+        "植物園": "park",
+        "廢墟B": "ruin",
+        "師範夜市": "market",
+        "科技大樓": "electronics",
+        "廢墟C": "ruin",
+        "望月山": "mountain",
+        "青年公園": "park",
+        "南郊": "residential",
+        "南岸渡口": "dock",
+        "霧港大學": "campus",
+        "廢墟D": "ruin",
+        "富陽山": "mountain",
+        "南嶺": "mountain"
+      },
+      "types": {
+        "dock": {
+          "label": "碼頭",
+          "risk": "low",
+          "indoor": false,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "residential": {
+          "label": "住宅",
+          "risk": "low",
+          "indoor": true,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "station": {
+          "label": "車站",
+          "risk": "low",
+          "indoor": true,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "street": {
+          "label": "街區",
+          "risk": "low",
+          "indoor": false,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "riverside": {
+          "label": "河堤",
+          "risk": "low",
+          "indoor": false,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "market": {
+          "label": "夜市／商場",
+          "risk": "medium",
+          "indoor": true,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "hospital": {
+          "label": "醫院",
+          "risk": "medium",
+          "indoor": true,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "electronics": {
+          "label": "3C",
+          "risk": "medium",
+          "indoor": true,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "temple": {
+          "label": "廟宇",
+          "risk": "medium",
+          "indoor": false,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "civic": {
+          "label": "公共建築",
+          "risk": "medium",
+          "indoor": true,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "campus": {
+          "label": "校園",
+          "risk": "medium",
+          "indoor": true,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "vault": {
+          "label": "金庫",
+          "risk": "high",
+          "indoor": true,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "military": {
+          "label": "軍事",
+          "risk": "high",
+          "indoor": false,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "landmark": {
+          "label": "地標",
+          "risk": "high",
+          "indoor": true,
+          "vehicle": true,
+          "search_limit": 3
+        },
+        "park": {
+          "label": "公園",
+          "risk": "low",
+          "indoor": false,
+          "vehicle": false,
+          "search_limit": 3,
+          "hide_bonus": 0.15
+        },
+        "mountain": {
+          "label": "山區",
+          "risk": "low",
+          "indoor": false,
+          "vehicle": false,
+          "search_limit": 3,
+          "hide_bonus": 0.15
+        },
+        "ruin": {
+          "label": "廢墟",
+          "risk": "ruin",
+          "indoor": false,
+          "vehicle": true,
+          "search_limit": 1
+        }
+      }
+    },
+    items: [
+      {
+        "id": "gold",
+        "name": "金幣",
+        "category": "valuable",
+        "rarity": "common",
+        "weight": 0.01,
+        "slots": 1,
+        "stack": 100,
+        "value": 1,
+        "sources": [
+          "*"
+        ],
+        "loot_qty": [
+          10,
+          60
+        ]
+      },
+      {
+        "id": "old_cash",
+        "name": "舊鈔一疊",
+        "category": "valuable",
+        "rarity": "common",
+        "weight": 0.2,
+        "slots": 1,
+        "stack": 1,
+        "value": 80,
+        "sources": [
+          "residential",
+          "market"
+        ]
+      },
+      {
+        "id": "gold_necklace",
+        "name": "金項鍊",
+        "category": "valuable",
+        "rarity": "rare",
+        "weight": 0.1,
+        "slots": 1,
+        "stack": 1,
+        "value": 250,
+        "sources": [
+          "market",
+          "civic"
+        ]
+      },
+      {
+        "id": "watch",
+        "name": "名錶",
+        "category": "valuable",
+        "rarity": "rare",
+        "weight": 0.2,
+        "slots": 1,
+        "stack": 1,
+        "value": 600,
+        "sources": [
+          "market",
+          "landmark"
+        ]
+      },
+      {
+        "id": "laptop",
+        "name": "筆電",
+        "category": "valuable",
+        "rarity": "rare",
+        "weight": 2.0,
+        "slots": 2,
+        "stack": 1,
+        "value": 700,
+        "sources": [
+          "electronics",
+          "campus"
+        ]
+      },
+      {
+        "id": "gpu",
+        "name": "顯示卡",
+        "category": "valuable",
+        "rarity": "epic",
+        "weight": 1.5,
+        "slots": 2,
+        "stack": 1,
+        "value": 900,
+        "sources": [
+          "electronics"
+        ]
+      },
+      {
+        "id": "jade",
+        "name": "古董玉器",
+        "category": "valuable",
+        "rarity": "epic",
+        "weight": 3.0,
+        "slots": 2,
+        "stack": 1,
+        "value": 1200,
+        "sources": [
+          "temple"
+        ]
+      },
+      {
+        "id": "gold_bar",
+        "name": "金條",
+        "category": "valuable",
+        "rarity": "epic",
+        "weight": 2.0,
+        "slots": 1,
+        "stack": 1,
+        "value": 1500,
+        "sources": [
+          "vault"
+        ]
+      },
+      {
+        "id": "diamond",
+        "name": "鑽石",
+        "category": "valuable",
+        "rarity": "legendary",
+        "weight": 0.05,
+        "slots": 1,
+        "stack": 10,
+        "value": 3000,
+        "sources": [
+          "vault",
+          "landmark"
+        ]
+      },
+      {
+        "id": "iron_pipe",
+        "name": "鐵管",
+        "category": "weapon",
+        "rarity": "common",
+        "weight": 1.5,
+        "slots": 2,
+        "stack": 1,
+        "value": 30,
+        "sources": [
+          "street",
+          "residential",
+          "ruin",
+          "riverside"
+        ]
+      },
+      {
+        "id": "bat",
+        "name": "棒球棍",
+        "category": "weapon",
+        "rarity": "common",
+        "weight": 1.0,
+        "slots": 2,
+        "stack": 1,
+        "value": 50,
+        "sources": [
+          "residential",
+          "campus",
+          "market"
+        ]
+      },
+      {
+        "id": "fire_axe",
+        "name": "消防斧",
+        "category": "weapon",
+        "rarity": "rare",
+        "weight": 3.0,
+        "slots": 2,
+        "stack": 1,
+        "value": 150,
+        "sources": [
+          "station",
+          "civic",
+          "hospital"
+        ]
+      },
+      {
+        "id": "katana",
+        "name": "武士刀",
+        "category": "weapon",
+        "rarity": "epic",
+        "weight": 1.5,
+        "slots": 2,
+        "stack": 1,
+        "value": 400,
+        "sources": [
+          "temple",
+          "residential"
+        ]
+      },
+      {
+        "id": "pistol",
+        "name": "手槍",
+        "category": "weapon",
+        "rarity": "rare",
+        "weight": 1.0,
+        "slots": 1,
+        "stack": 1,
+        "value": 300,
+        "sources": [
+          "military",
+          "civic",
+          "residential"
+        ]
+      },
+      {
+        "id": "shotgun",
+        "name": "霰彈槍",
+        "category": "weapon",
+        "rarity": "epic",
+        "weight": 3.5,
+        "slots": 3,
+        "stack": 1,
+        "value": 600,
+        "sources": [
+          "military"
+        ]
+      },
+      {
+        "id": "rifle",
+        "name": "制式步槍",
+        "category": "weapon",
+        "rarity": "epic",
+        "weight": 4.0,
+        "slots": 3,
+        "stack": 1,
+        "value": 1000,
+        "sources": [
+          "military",
+          "landmark"
+        ]
+      },
+      {
+        "id": "ammo_9mm",
+        "name": "9mm 子彈",
+        "category": "ammo",
+        "rarity": "common",
+        "weight": 0.01,
+        "slots": 1,
+        "stack": 30,
+        "value": 4,
+        "sources": [
+          "military",
+          "civic",
+          "residential"
+        ],
+        "loot_qty": [
+          5,
+          15
+        ]
+      },
+      {
+        "id": "ammo_12g",
+        "name": "12 號霰彈",
+        "category": "ammo",
+        "rarity": "rare",
+        "weight": 0.05,
+        "slots": 1,
+        "stack": 10,
+        "value": 20,
+        "sources": [
+          "military"
+        ],
+        "loot_qty": [
+          2,
+          5
+        ]
+      },
+      {
+        "id": "ammo_556",
+        "name": "5.56 子彈",
+        "category": "ammo",
+        "rarity": "rare",
+        "weight": 0.012,
+        "slots": 1,
+        "stack": 30,
+        "value": 7,
+        "sources": [
+          "military",
+          "landmark"
+        ],
+        "loot_qty": [
+          10,
+          30
+        ]
+      },
+      {
+        "id": "wood_board",
+        "name": "木板",
+        "category": "shield",
+        "rarity": "common",
+        "weight": 5.0,
+        "slots": 3,
+        "stack": 1,
+        "value": 40,
+        "sources": [
+          "ruin",
+          "residential",
+          "street"
+        ]
+      },
+      {
+        "id": "down_jacket",
+        "name": "厚羽絨衣",
+        "category": "armor",
+        "rarity": "common",
+        "weight": 1.5,
+        "slots": 2,
+        "stack": 1,
+        "value": 60,
+        "sources": [
+          "residential",
+          "market"
+        ]
+      },
+      {
+        "id": "police_vest",
+        "name": "警用防彈背心",
+        "category": "armor",
+        "rarity": "rare",
+        "weight": 4.0,
+        "slots": 2,
+        "stack": 1,
+        "value": 400,
+        "sources": [
+          "civic",
+          "military"
+        ]
+      },
+      {
+        "id": "dust_mask",
+        "name": "防塵口罩",
+        "category": "mask",
+        "rarity": "common",
+        "weight": 0.1,
+        "slots": 1,
+        "stack": 1,
+        "value": 30,
+        "sources": [
+          "*"
+        ],
+        "effects": {
+          "ash_reduction": 0.2
+        }
+      },
+      {
+        "id": "dust_respirator",
+        "name": "防塵面具",
+        "category": "mask",
+        "rarity": "rare",
+        "weight": 0.4,
+        "slots": 1,
+        "stack": 1,
+        "value": 250,
+        "sources": [
+          "hospital",
+          "civic",
+          "station"
+        ],
+        "effects": {
+          "ash_reduction": 0.4
+        }
+      },
+      {
+        "id": "gas_mask",
+        "name": "軍用防毒面具",
+        "category": "mask",
+        "rarity": "epic",
+        "weight": 1.0,
+        "slots": 1,
+        "stack": 1,
+        "value": 600,
+        "sources": [
+          "military"
+        ],
+        "effects": {
+          "ash_reduction": 0.6
+        }
+      },
+      {
+        "id": "bandage",
+        "name": "繃帶",
+        "category": "medical",
+        "rarity": "common",
+        "weight": 0.1,
+        "slots": 1,
+        "stack": 5,
+        "value": 20,
+        "sources": [
+          "*"
+        ],
+        "effects": {
+          "heal": 10
+        }
+      },
+      {
+        "id": "first_aid",
+        "name": "急救包",
+        "category": "medical",
+        "rarity": "rare",
+        "weight": 0.5,
+        "slots": 1,
+        "stack": 1,
+        "value": 80,
+        "sources": [
+          "hospital",
+          "station",
+          "civic"
+        ],
+        "effects": {
+          "heal": 40
+        }
+      },
+      {
+        "id": "med_kit",
+        "name": "軍用醫療箱",
+        "category": "medical",
+        "rarity": "epic",
+        "weight": 2.0,
+        "slots": 2,
+        "stack": 1,
+        "value": 200,
+        "sources": [
+          "hospital",
+          "military"
+        ],
+        "effects": {
+          "heal": 80
+        }
+      },
+      {
+        "id": "oxygen",
+        "name": "氧氣罐",
+        "category": "medical",
+        "rarity": "rare",
+        "weight": 1.0,
+        "slots": 1,
+        "stack": 1,
+        "value": 120,
+        "sources": [
+          "hospital",
+          "civic"
+        ],
+        "effects": {
+          "oxygen_turns": 3
+        }
+      },
+      {
+        "id": "energy_drink",
+        "name": "能量飲料",
+        "category": "food",
+        "rarity": "common",
+        "weight": 0.3,
+        "slots": 1,
+        "stack": 3,
+        "value": 15,
+        "sources": [
+          "*"
+        ],
+        "effects": {
+          "stamina": 40,
+          "free": true
+        }
+      },
+      {
+        "id": "canned_food",
+        "name": "罐頭",
+        "category": "food",
+        "rarity": "common",
+        "weight": 0.4,
+        "slots": 1,
+        "stack": 3,
+        "value": 10,
+        "sources": [
+          "*"
+        ],
+        "effects": {
+          "stamina": 25,
+          "free": true
+        }
+      },
+      {
+        "id": "water",
+        "name": "水",
+        "category": "food",
+        "rarity": "common",
+        "weight": 0.5,
+        "slots": 1,
+        "stack": 3,
+        "value": 10,
+        "sources": [
+          "station",
+          "market",
+          "residential"
+        ],
+        "effects": {
+          "stamina": 10,
+          "free": true
+        }
+      },
+      {
+        "id": "small_backpack",
+        "name": "小背包",
+        "category": "backpack",
+        "rarity": "common",
+        "weight": 0.5,
+        "slots": 3,
+        "stack": 1,
+        "value": 100,
+        "sources": [
+          "residential",
+          "market",
+          "campus"
+        ],
+        "effects": {
+          "capacity": 12
+        }
+      },
+      {
+        "id": "tactical_backpack",
+        "name": "戰術背包",
+        "category": "backpack",
+        "rarity": "rare",
+        "weight": 1.5,
+        "slots": 3,
+        "stack": 1,
+        "value": 400,
+        "sources": [
+          "military",
+          "civic"
+        ],
+        "effects": {
+          "capacity": 20
+        }
+      },
+      {
+        "id": "hiking_backpack",
+        "name": "登山包",
+        "category": "backpack",
+        "rarity": "epic",
+        "weight": 2.5,
+        "slots": 3,
+        "stack": 1,
+        "value": 900,
+        "sources": [
+          "residential",
+          "mountain"
+        ],
+        "effects": {
+          "capacity": 30
+        }
+      },
+      {
+        "id": "keycard",
+        "name": "鑰匙卡",
+        "category": "key",
+        "rarity": "epic",
+        "weight": 0.05,
+        "slots": 1,
+        "stack": 1,
+        "value": 300,
+        "sources": [
+          "station",
+          "civic"
+        ]
+      },
+      {
+        "id": "flare",
+        "name": "信號彈",
+        "category": "key",
+        "rarity": "epic",
+        "weight": 0.5,
+        "slots": 1,
+        "stack": 1,
+        "value": 300,
+        "sources": [
+          "landmark",
+          "military"
+        ]
+      },
+      {
+        "id": "crowbar",
+        "name": "撬棍",
+        "category": "tool",
+        "rarity": "rare",
+        "weight": 2.0,
+        "slots": 2,
+        "stack": 1,
+        "value": 120,
+        "sources": [
+          "ruin",
+          "street",
+          "station"
+        ]
+      },
+      {
+        "id": "repair_kit",
+        "name": "修理工具",
+        "category": "tool",
+        "rarity": "rare",
+        "weight": 2.0,
+        "slots": 2,
+        "stack": 1,
+        "value": 150,
+        "sources": [
+          "street",
+          "station",
+          "electronics"
+        ]
+      },
+      {
+        "id": "fuel_can",
+        "name": "汽油桶",
+        "category": "tool",
+        "rarity": "common",
+        "weight": 4.0,
+        "slots": 2,
+        "stack": 1,
+        "value": 40,
+        "sources": [
+          "street",
+          "dock",
+          "military"
+        ],
+        "effects": {
+          "fuel": 20
+        }
+      }
+    ],
+    loot: {
+      "rarity_weights": {
+        "low": {
+          "common": 70,
+          "rare": 25,
+          "epic": 5,
+          "legendary": 0
+        },
+        "medium": {
+          "common": 55,
+          "rare": 30,
+          "epic": 13,
+          "legendary": 2
+        },
+        "high": {
+          "common": 40,
+          "rare": 35,
+          "epic": 20,
+          "legendary": 5
+        },
+        "ruin": {
+          "common": 85,
+          "rare": 15,
+          "epic": 0,
+          "legendary": 0
+        }
+      },
+      "cards_per_search": [
+        1,
+        3
+      ]
+    },
+    zone: {
+      "phases": [
+        {
+          "announce": 10,
+          "apply": 13,
+          "size": 5,
+          "damage": 3
+        },
+        {
+          "announce": 18,
+          "apply": 21,
+          "size": 3,
+          "damage": 6
+        },
+        {
+          "announce": 26,
+          "apply": 29,
+          "size": 1,
+          "damage": 25
+        }
+      ],
+      "escalations": [
+        {
+          "from_turn": 26,
+          "damage": 12
+        }
+      ],
+      "final_reveal_turn": 26,
+      "end_turn": 34,
+      "end_damage": 50
+    },
+    extractions: [
+      {
+        "id": "old_dock",
+        "name": "舊港碼頭",
+        "location": [
+          0,
+          0
+        ],
+        "requirement": {
+          "type": "none"
+        }
+      },
+      {
+        "id": "airport",
+        "name": "北郊機場",
+        "location": [
+          4,
+          1
+        ],
+        "requirement": {
+          "type": "pay_gold",
+          "amount": 300
+        }
+      },
+      {
+        "id": "metro",
+        "name": "中央車站地下月台",
+        "location": [
+          2,
+          2
+        ],
+        "requirement": {
+          "type": "item",
+          "item": "keycard",
+          "consume": true
+        }
+      },
+      {
+        "id": "ferry",
+        "name": "南岸渡口",
+        "location": [
+          2,
+          6
+        ],
+        "requirement": {
+          "type": "wait",
+          "turns": 2
+        }
+      },
+      {
+        "id": "heli",
+        "name": "雲頂大樓頂樓直升機",
+        "location": [
+          6,
+          4
+        ],
+        "requirement": {
+          "type": "item",
+          "item": "flare",
+          "consume": true,
+          "min_turn": 20
+        }
+      }
+    ],
+    vehicles: {
+      "on_foot": {
+        "walk": {
+          "name": "步行",
+          "steps": 1,
+          "stamina": 5,
+          "noise": 0
+        },
+        "run": {
+          "name": "跑步",
+          "steps": 2,
+          "stamina": 15,
+          "noise": 1,
+          "max_weight": 20
+        },
+        "weight_limit": 30
+      },
+      "vehicles": {
+        "bicycle": {
+          "name": "腳踏車",
+          "steps": 2,
+          "weight_limit": 35,
+          "fuel_max": null,
+          "fuel_per_turn": 0,
+          "durability": 20,
+          "noise": 0,
+          "engine": false
+        },
+        "motorcycle": {
+          "name": "機車",
+          "steps": 3,
+          "weight_limit": 45,
+          "fuel_max": 30,
+          "fuel_per_turn": 3,
+          "durability": 40,
+          "noise": 2,
+          "engine": true
+        },
+        "car": {
+          "name": "汽車",
+          "steps": 3,
+          "weight_limit": 80,
+          "fuel_max": 60,
+          "fuel_per_turn": 5,
+          "durability": 90,
+          "noise": 3,
+          "engine": true
+        },
+        "van": {
+          "name": "箱型車",
+          "steps": 2,
+          "weight_limit": 110,
+          "fuel_max": 60,
+          "fuel_per_turn": 5,
+          "durability": 60,
+          "noise": 3,
+          "engine": true
+        },
+        "bus": {
+          "name": "巴士",
+          "steps": 2,
+          "weight_limit": 160,
+          "fuel_max": 100,
+          "fuel_per_turn": 6,
+          "durability": 180,
+          "noise": 3,
+          "engine": true
+        },
+        "humvee": {
+          "name": "軍用悍馬",
+          "steps": 2,
+          "weight_limit": 120,
+          "fuel_max": 100,
+          "fuel_per_turn": 5,
+          "durability": 250,
+          "noise": 3,
+          "engine": true
+        }
+      }
+    },
+    professions: {
+      "scavenger": {
+        "name": "拾荒者",
+        "unlocked": true,
+        "passive": {
+          "extra_cards": 1,
+          "extra_slots": 4
+        },
+        "passive_text": "搜刮多抽 1 張，背包 +4 格",
+        "skill": {
+          "id": "intuition",
+          "name": "直覺",
+          "text": "看到相鄰格還沒被搜走的物品"
+        },
+        "kit": {
+          "items": [
+            [
+              "small_backpack",
+              1
+            ],
+            [
+              "iron_pipe",
+              1
+            ]
+          ]
+        }
+      },
+      "courier": {
+        "name": "外送員",
+        "unlocked": true,
+        "passive": {
+          "vehicle_steps_bonus": 1,
+          "fuel_multiplier": 0.5
+        },
+        "passive_text": "騎車移動 +1 格，機車油耗 −50%",
+        "skill": {
+          "id": "shortcut",
+          "name": "抄小路",
+          "text": "這回合移動不發出噪音（第三階段）"
+        },
+        "kit": {
+          "vehicles": [
+            {
+              "type": "motorcycle",
+              "fuel_ratio": 0.5
+            }
+          ]
+        }
+      },
+      "police": {
+        "name": "警察",
+        "unlocked": true,
+        "passive": {
+          "pistol_hit_bonus": 0.15,
+          "negotiation_bonus": 0.2
+        },
+        "passive_text": "手槍命中 +15%，談判 +20%（第三階段生效）",
+        "skill": {
+          "id": "hands_up",
+          "name": "舉起手來",
+          "text": "讓 C～A 級 NPC 投降（第三階段）"
+        },
+        "kit": {
+          "items": [
+            [
+              "pistol",
+              1
+            ],
+            [
+              "ammo_9mm",
+              15
+            ],
+            [
+              "police_vest",
+              1
+            ]
+          ]
+        }
+      },
+      "sniper": {
+        "name": "狙擊手",
+        "unlocked": false,
+        "unlock_diamonds": 1,
+        "passive": {},
+        "passive_text": "狙擊命中 +15%",
+        "skill": {
+          "id": "one_shot",
+          "name": "一擊必殺",
+          "text": ""
+        },
+        "kit": {
+          "items": []
+        }
+      },
+      "doctor": {
+        "name": "醫生",
+        "unlocked": false,
+        "unlock_diamonds": 1,
+        "passive": {},
+        "passive_text": "治療效果 +50%",
+        "skill": {
+          "id": "surgery",
+          "name": "急救手術",
+          "text": ""
+        },
+        "kit": {
+          "items": [
+            [
+              "first_aid",
+              3
+            ]
+          ]
+        }
+      },
+      "engineer": {
+        "name": "工程師",
+        "unlocked": false,
+        "unlock_diamonds": 1,
+        "passive": {},
+        "passive_text": "可修載具、開保險箱",
+        "skill": {
+          "id": "modify",
+          "name": "改裝",
+          "text": ""
+        },
+        "kit": {
+          "items": [
+            [
+              "crowbar",
+              1
+            ],
+            [
+              "repair_kit",
+              1
+            ]
+          ]
+        }
+      }
+    },
+    shop: [
+      {
+        "id": "bandage",
+        "price": 20,
+        "level": 1
+      },
+      {
+        "id": "first_aid",
+        "price": 80,
+        "level": 1
+      },
+      {
+        "id": "med_kit",
+        "price": 200,
+        "level": 1
+      },
+      {
+        "id": "oxygen",
+        "price": 120,
+        "level": 1
+      },
+      {
+        "id": "ammo_9mm",
+        "price": 60,
+        "qty": 15,
+        "level": 1
+      },
+      {
+        "id": "ammo_556",
+        "price": 200,
+        "qty": 30,
+        "level": 2
+      },
+      {
+        "id": "ammo_12g",
+        "price": 100,
+        "qty": 5,
+        "level": 1
+      },
+      {
+        "id": "bat",
+        "price": 50,
+        "level": 1
+      },
+      {
+        "id": "pistol",
+        "price": 300,
+        "level": 1
+      },
+      {
+        "id": "shotgun",
+        "price": 600,
+        "level": 1
+      },
+      {
+        "id": "rifle",
+        "price": 1000,
+        "level": 2
+      },
+      {
+        "id": "small_backpack",
+        "price": 100,
+        "level": 1
+      },
+      {
+        "id": "tactical_backpack",
+        "price": 400,
+        "level": 1
+      },
+      {
+        "id": "hiking_backpack",
+        "price": 900,
+        "level": 1
+      },
+      {
+        "id": "police_vest",
+        "price": 400,
+        "level": 1
+      },
+      {
+        "id": "dust_respirator",
+        "price": 250,
+        "level": 1
+      },
+      {
+        "id": "wood_board",
+        "price": 40,
+        "level": 1
+      },
+      {
+        "id": "canned_food",
+        "price": 10,
+        "level": 1
+      },
+      {
+        "id": "energy_drink",
+        "price": 15,
+        "level": 1
+      },
+      {
+        "id": "bicycle",
+        "kind": "vehicle",
+        "name": "腳踏車",
+        "price": 200,
+        "level": 1
+      }
+    ],
+    settings: {
+      "player": {
+        "hp": 100,
+        "stamina": 100,
+        "base_slots": 6
+      },
+      "stamina": {
+        "search": 5,
+        "rest_gain": 30
+      },
+      "start_gold": 500,
+      "survivor_count": 7,
+      "vault": {
+        "item_weight_cap": 20,
+        "overflow_sell_ratio": 0.7
+      },
+      "insurance": {
+        "none": {
+          "name": "不保險",
+          "price": 0,
+          "keep_ratio": 0,
+          "cap": 0
+        },
+        "basic": {
+          "name": "基本險",
+          "price": 100,
+          "keep_ratio": 0.3,
+          "cap": 300
+        },
+        "standard": {
+          "name": "標準險",
+          "price": 300,
+          "keep_ratio": 0.5,
+          "cap": 1000
+        },
+        "premium": {
+          "name": "高額險",
+          "price": 800,
+          "keep_ratio": 0.8,
+          "cap": 3000,
+          "requires_insurance_level": 2
+        }
+      },
+      "survivors": [
+        {
+          "name": "阿傑",
+          "personality": "merchant"
+        },
+        {
+          "name": "老K",
+          "personality": "raider"
+        },
+        {
+          "name": "小雨",
+          "personality": "rat"
+        },
+        {
+          "name": "鐵頭",
+          "personality": "raider"
+        },
+        {
+          "name": "阿芳",
+          "personality": "traitor"
+        },
+        {
+          "name": "黑皮",
+          "personality": "rat"
+        },
+        {
+          "name": "阿明",
+          "personality": "merchant"
+        }
+      ],
+      "personalities": {
+        "raider": {
+          "label": "掠奪者",
+          "search_chance": 0.3
+        },
+        "traitor": {
+          "label": "背叛者",
+          "search_chance": 0.5
+        },
+        "merchant": {
+          "label": "商人",
+          "search_chance": 0.5
+        },
+        "rat": {
+          "label": "老鼠",
+          "search_chance": 0.8
+        }
+      }
+    },
+  };
+})(typeof window !== "undefined" ? window : globalThis);
