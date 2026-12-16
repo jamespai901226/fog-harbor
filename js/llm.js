@@ -4,7 +4,7 @@
   "use strict";
   const DIR_NAMES = { N: "北", S: "南", E: "東", W: "西" };
   const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
-  const SIMPLE = ["search", "rest", "wait", "extract", "enter_vehicle", "exit_vehicle", "skill"];
+  const SIMPLE = ["search", "search_all", "rest", "wait", "extract", "enter_vehicle", "exit_vehicle", "skill"];
   const OVERRIDE_KEY = "fogharbor.llmEndpoint";
 
   const store = () => (typeof localStorage !== "undefined" ? localStorage : null);

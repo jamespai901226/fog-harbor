@@ -42,7 +42,8 @@ const PARSE_SYSTEM = `你是文字生存遊戲《霧港撤離》的「行動解�
 
 動作清單：
 {"type":"move","direction":"N|S|E|W","mode":"walk|run|vehicle"}   北=N 南=S 東=E 西=W
-{"type":"search"}                    搜刮目前地點
+{"type":"search"}                    快速搜刮目前地點（1 回合）
+{"type":"search_all"}                徹底搜刮：把這裡全部翻出來（2 回合；玩家說「全部搜」「仔細搜」時用）
 {"type":"rest"}                      休息
 {"type":"wait"}                      原地觀察、躲著不動
 {"type":"use","item_id":"..."}       使用背包裡的物品

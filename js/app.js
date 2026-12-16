@@ -211,25 +211,35 @@
     r.extractions.forEach((e) => (extractAt[`${e.x},${e.y}`] = e));
     const inSq = (sq, x, y) => sq && x >= sq.x0 && x < sq.x0 + sq.size && y >= sq.y0 && y < sq.y0 + sq.size;
     const isFinal = (c) => r.final && r.final.x === c.x && r.final.y === c.y;
-    $("map").innerHTML = r.cells.sort((a, b) => a.y - b.y || a.x - b.x).map((c) => {
+    S.reach = reachable(r);
+    const cellHtml = (c) => {
       const cls = ["cell", c.type];
       if (!inSq(z.current, c.x, c.y)) cls.push("ash");
       else if (z.next && !inSq(z.next, c.x, c.y)) cls.push("doomed");
       else if (z.next) cls.push("in-next");
       if (c.x === p.x && c.y === p.y) cls.push("me");
-      if (Math.abs(c.x - p.x) + Math.abs(c.y - p.y) === 1) cls.push("adj");
+      const rc = S.reach[`${c.x},${c.y}`];
+      if (rc) cls.push("reach", rc.run ? "reach-run" : "reach-go");
       if (isFinal(c)) cls.push("final");
       const ex = extractAt[`${c.x},${c.y}`];
       const vs = r.knownVehicles.filter((v) => v.x === c.x && v.y === c.y);
       const icons = (ex ? EXTRACT_ICON[ex.id] || "⛴" : "") + (isFinal(c) ? "★" : "") + (c.corpse ? "💀" : "") + vs.map((v) => VEHICLE_ICON[v.type] || "🚗").join("");
       const seen = r.intuition[`${c.x},${c.y}`];
-      const tip = [c.name, c.label, ex ? `撤離點：${ex.name}（${ex.requirement}）${ex.open ? "" : "【已關閉】"}` : "",
+      const tip = [`${c.coord} ${c.name}`, c.label, rc ? `點一下：${rc.label}` : "", ex ? `撤離點：${ex.name}（${ex.requirement}）${ex.open ? "" : "【已關閉】"}` : "",
         vs.length ? `載具：${vs.map((v) => v.name).join("、")}` : "",
         seen ? `直覺：${seen.join("、") || "空的"}` : ""].filter(Boolean).join("\n");
       return `<div class="${cls.join(" ")}" data-x="${c.x}" data-y="${c.y}" title="${esc(tip)}">
         <span class="icons">${icons}</span><span class="nm">${esc(c.name)}</span>
         <span class="tp">${esc(c.label)}</span><span class="dots">${"●".repeat(c.left)}${"○".repeat(c.searched)}</span></div>`;
-    }).join("");
+    };
+    const byPos = {};
+    r.cells.forEach((c) => (byPos[`${c.x},${c.y}`] = c));
+    let html = `<div class="axis corner"></div>` + "ABCDEFG".split("").map((L) => `<div class="axis col">${L}</div>`).join("");
+    for (let y = 0; y < 7; y++) {
+      html += `<div class="axis row">${y + 1}</div>`;
+      for (let x = 0; x < 7; x++) html += cellHtml(byPos[`${x},${y}`]);
+    }
+    $("map").innerHTML = html;
 
     // 狀態
     $("status").innerHTML = `<h2>${esc(p.professionName)} <span class="muted small">${esc(p.passive)}</span></h2>
@@ -254,7 +264,7 @@
 
     // 所在地
     const loc = r.location;
-    $("location").innerHTML = `<h2>${esc(loc.name)} <span class="muted small">${esc(loc.label)}｜可搜 ${loc.searchesLeft}/${loc.searchLimit}</span></h2>
+    $("location").innerHTML = `<h2><span class="coord">${loc.coord}</span> ${esc(loc.name)} <span class="muted small">${esc(loc.label)}｜可搜 ${loc.searchesLeft}/${loc.searchLimit}</span></h2>
       <div class="desc-box">${esc(loc.description)}</div>
       ${loc.extraction ? `<p>🚩 撤離點：<b>${esc(loc.extraction.name)}</b>（${esc(loc.extraction.requirement)}）${p.extractProgress ? `｜等待中 ${p.extractProgress}` : ""}</p>` : ""}
       ${loc.corpses.length ? `<p class="muted">💀 這裡有 ${loc.corpses.length} 具屍體。</p>` : ""}
@@ -269,16 +279,21 @@
       <ul class="list">${p.inventory.map(invRow).join("") || `<li class="muted">空空如也</li>`}</ul>`;
 
     // 按鈕
-    $("move-mode").disabled = !!p.vehicle;
+    // 上車後只剩載具的選項（步行／跑步鎖住），可以選這回合要走幾格
+    const prevMode = $("move-mode").value;
     $("move-mode").innerHTML = p.vehicle
-      ? `<option value="vehicle">${esc(p.vehicle.name)}</option>`
-      : `<option value="walk">步行</option><option value="run" ${p.canRun ? "" : "disabled"}>跑步</option>`;
+      ? Array.from({ length: p.vehicleSteps }, (_, i) => p.vehicleSteps - i)
+          .map((k) => `<option value="vehicle:${k}">${esc(p.vehicle.name)}：走 ${k} 格</option>`).join("")
+      : `<option value="walk">步行 1 格</option><option value="run" ${p.canRun ? "" : "disabled"}>跑步 2 格</option>`;
+    if ([...$("move-mode").options].some((o) => o.value === prevMode && !o.disabled)) $("move-mode").value = prevMode;
     $("btn-skill").textContent = `技能：${p.skill.name}`;
     $("btn-skill").disabled = p.skill.used;
     const fighting = !!r.combat;
     for (const b of document.querySelectorAll("#actions .btns button")) {
       if (["search", "rest", "extract"].includes(b.dataset.act)) b.disabled = fighting;
     }
+    $("btn-search").disabled = fighting || !loc.searchesLeft;
+    $("btn-search-all").disabled = fighting || loc.searchesLeft < 2;
     if (fighting) $("btn-skill").disabled = true;
     $("btn-observe").textContent = fighting ? "防守" : "觀察（躲藏）";
     for (const b of document.querySelectorAll("#actions .dpad button")) b.title = fighting ? "戰鬥中移動 = 嘗試逃跑" : "";
@@ -378,7 +393,29 @@
     const text = e.target.value.trim();
     if (text && S.game && !S.game.over && !S.parsing) freeText(text);
   });
-  const move = (dir) => act({ type: "move", direction: dir, mode: $("move-mode").value });
+  function move(dir) {
+    const [mode, steps] = $("move-mode").value.split(":");
+    act({ type: "move", direction: dir, mode, ...(steps ? { steps: Number(steps) } : {}) });
+  }
+
+  /** 這回合點得到的格子：步行 1 格、跑步 2 格、載具依車種（遇到公園、山區就停）。 */
+  function reachable(r) {
+    const p = r.player, out = {};
+    if (r.combat) return out;
+    const byPos = {};
+    r.cells.forEach((c) => (byPos[`${c.x},${c.y}`] = c));
+    const max = p.vehicle ? p.vehicleSteps : p.canRun ? 2 : 1;
+    for (const [dir, [dx, dy]] of Object.entries({ N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] })) {
+      for (let k = 1; k <= max; k++) {
+        const c = byPos[`${p.x + dx * k},${p.y + dy * k}`];
+        if (!c || (p.vehicle && !c.vehicleOk)) break;
+        const run = !p.vehicle && k === 2;
+        out[`${c.x},${c.y}`] = { dir, steps: k, run,
+          label: p.vehicle ? `${p.vehicle.name}走 ${k} 格到這裡` : run ? "跑步 2 格到這裡" : "走到這裡" };
+      }
+    }
+    return out;
+  }
 
   $("actions").addEventListener("click", (e) => {
     const { dir, act: a } = e.target.dataset;
@@ -387,10 +424,12 @@
   });
 
   $("map").addEventListener("click", (e) => {
-    const cell = e.target.closest(".cell.adj");
-    if (!cell || !S.game) return;
-    const p = S.game.player, dx = cell.dataset.x - p.x, dy = cell.dataset.y - p.y;
-    move(dx === 1 ? "E" : dx === -1 ? "W" : dy === 1 ? "S" : "N");
+    const cell = e.target.closest(".cell.reach");
+    if (!cell || !S.game || !S.reach) return;
+    const rc = S.reach[`${cell.dataset.x},${cell.dataset.y}`];
+    if (!rc) return;
+    const mode = S.game.player.vehicleId ? "vehicle" : rc.run ? "run" : "walk";
+    act({ type: "move", direction: rc.dir, mode, steps: rc.steps });
   });
 
   $("raid").addEventListener("click", (e) => {
@@ -425,6 +464,7 @@
     const keys = { ArrowUp: "N", w: "N", ArrowDown: "S", s: "S", ArrowLeft: "W", a: "W", ArrowRight: "E", d: "E" };
     if (keys[e.key]) { e.preventDefault(); move(keys[e.key]); }
     else if (e.key === "f") act({ type: S.game.player.combat ? "attack" : "search" });
+    else if (e.key === "g") act({ type: "search_all" });
     else if (e.key === "r") act({ type: "rest" });
     else if (e.key === "e") act({ type: "extract" });
   });
@@ -449,12 +489,15 @@
     ["移動與搜刮", `
       <ul>
         <li>方向鍵／<kbd>WASD</kbd> 或點地圖上相鄰的格子移動。步行 1 格，跑步 2 格（負重超過 20kg 不能跑）。</li>
-        <li><kbd>F</kbd> 搜刮：每格最多 3 次（廢墟 1 次），地圖格子下方的 ●○ 是剩餘次數。搜到的東西在「地上」，拾取不佔回合。</li>
+        <li>地圖上方是 <b>A～G</b>、左邊是 <b>1～7</b>，例如中央車站在 C3。綠色虛線框是這回合走得到的格子，直接點就會過去。</li>
+        <li><b>快速搜刮</b>（<kbd>F</kbd>）：1 回合翻一次。每格最多 3 次（廢墟 1 次），格子下方的 ●○ 是剩餘次數。</li>
+        <li><b>徹底搜刮</b>（<kbd>G</kbd>）：花 2 回合把這格剩下的全部翻出來，比一次一次搜省 1 回合。但翻找時比較容易被發現，有人打過來會被打斷。</li>
+        <li>搜到的東西在「地上」，拾取不佔回合。</li>
         <li>背包有<b>格數</b>和<b>負重</b>兩個限制。超過負重上限就走不動，要丟東西。</li>
         <li>沒背包 10 格；<b>小背包 16 格、中背包 24 格、大背包 32 格</b>。地上的背包按「換上」，裡面的東西直接搬過去，舊背包留在地上。換成較小的背包時，裝不下就要先丟東西。</li>
         <li>罐頭、能量飲料、水不佔回合，除了體力也會補一點血（能量飲料最多）。</li>
         <li><kbd>R</kbd> 休息回體力。罐頭、能量飲料不佔回合；繃帶、急救包要花 1 回合。</li>
-        <li><b>載具</b>：出生點旁邊一定停著一台腳踏車或機車。地圖上的 🚲🛵🚗🚐🚌🚙 是你看過的載具，走到那格按「上車」。載重比較高，但引擎聲會被聽到；公園和山區開不進去。</li>
+        <li><b>載具</b>：一回合可以走好幾格（腳踏車 2 格、機車 3 格），在移動選單選要走幾格，或直接點地圖上的格子。出生點附近一定停著一台腳踏車或機車。地圖上的 🚲🛵🚗🚐🚌🚙 是你看過的載具，走到那格按「上車」。載重比較高，但引擎聲會被聽到；公園和山區開不進去。</li>
       </ul>`],
     ["火山灰與撤離點", `
       <ul>

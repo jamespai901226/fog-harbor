@@ -61,7 +61,7 @@ input[type=number], input[type=text], select { background: #0f0c11; border: 1px 
 .profs .desc { display: block; font-size: .8em; color: var(--muted); margin-top: .2rem; }
 
 /* 地圖 */
-.map { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; aspect-ratio: 1; background: #000; padding: 3px; border-radius: 6px; border: 1px solid var(--line); }
+.map { display: grid; grid-template-columns: 1.4em repeat(7, 1fr); grid-template-rows: 1.4em repeat(7, 1fr); gap: 3px; aspect-ratio: 1.02; background: #000; padding: 3px; border-radius: 6px; border: 1px solid var(--line); }
 .cell { position: relative; background: #2a2330; border-radius: 3px; padding: 3px; font-size: .72rem; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; transition: background .3s; }
 .cell .nm { font-weight: bold; line-height: 1.15; }
 .cell .tp { color: var(--muted); font-size: .9em; }
@@ -182,3 +182,11 @@ body.in-ash::after { content: ""; position: fixed; inset: 0; pointer-events: non
 body.hurt::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 49;
   box-shadow: inset 0 0 120px 40px rgba(255, 0, 30, .55); animation: hurt-flash .6s ease-out forwards; }
 @keyframes hurt-flash { to { opacity: 0; } }
+
+/* v0.6：座標、可到達格子 */
+.axis { display: flex; align-items: center; justify-content: center; color: var(--accent2); font-family: monospace; font-weight: bold; font-size: .85rem; }
+.coord { font-family: monospace; color: var(--accent); margin-right: .2em; }
+.cell.reach { cursor: pointer; }
+.cell.reach-go { box-shadow: inset 0 0 0 2px rgba(110, 224, 138, .8); }
+.cell.reach-run { box-shadow: inset 0 0 0 2px rgba(110, 224, 138, .8); outline: 1px dashed rgba(110, 224, 138, .6); outline-offset: -5px; }
+.cell.reach:hover { filter: brightness(1.35); }

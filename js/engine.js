@@ -186,6 +186,8 @@
   const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
   const DIR_NAMES = { N: "北", S: "南", E: "東", W: "西" };
   const key = (x, y) => `${x},${y}`;
+  /** 地圖座標：欄 A～G（由西到東）、列 1～7（由北到南），例如中央車站 = C3。 */
+  const coord = (x, y) => String.fromCharCode(65 + x) + (y + 1);
   const C = () => D().settings.combat;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -499,12 +501,40 @@
         load: () => this.load(p, action.item_id, action.qty),
         unload: () => this.unload(p, action.item_id),
       };
+      if (type === "search_all") return this.searchAll(p);
       if (!handlers[type]) throw new ActionError(`不認得的行動：${type}`);
+      this.beginTurn(p, type);
+      handlers[type](); // 驗證失敗會在改動狀態前丟出
+      this.finishTurn();
+    }
+
+    beginTurn(p, type) {
       if (type !== "extract") { p.extractPoint = null; p.extractProgress = 0; }
       for (const a of Object.values(this.actors)) a.noise = null;
       p.hidden = false; p.observing = false;
-      handlers[type](); // 驗證失敗會在改動狀態前丟出
+    }
+
+    /**
+     * 徹底搜刮：花 2 回合把這格剩下的全部翻出來（比一次一次搜省 1 回合）。
+     * 翻找期間比較容易被發現；第一回合結束時如果被捲入戰鬥，就會被打斷，剩下的留在原地。
+     */
+    searchAll(p) {
+      const c = this.cell(p.x, p.y), total = c.draws.length;
+      if (!total) throw new ActionError(`${c.name}已經被搜刮一空了。`);
+      if (total === 1) return this.act({ type: "search" });
+      const first = total - 1 > 1 ? total - 1 : 1; // 3 次份：第一回合翻 2 次、第二回合翻 1 次
+      this.beginTurn(p, "search_all");
+      p.busy = true;
+      this.search(p, first, `徹底搜刮${c.name}（1/2）`);
       this.finishTurn();
+      p.busy = false;
+      if (this.over || p.status !== "alive") return;
+      if (p.combat) { this.say("搜到一半被打斷了！剩下的東西還留在這裡。", "danger"); return; }
+      this.beginTurn(p, "search_all");
+      p.busy = true;
+      this.search(p, c.draws.length, `徹底搜刮${c.name}（2/2）`);
+      this.finishTurn();
+      p.busy = false;
     }
 
     pickup(id, qty = null) {
@@ -631,20 +661,23 @@
         if (mode === "run") a.noise = { level: foot.run.noise, label: "急促的腳步聲" };
       }
       a.x = x; a.y = y;
-      if (a.isPlayer) this.say(`${label}往${DIR_NAMES[dir]} ${moved} 格，抵達${this.cell(x, y).name}。`);
+      if (a.isPlayer) this.say(`${label}往${DIR_NAMES[dir]} ${moved} 格，抵達${this.cell(x, y).name}（${coord(x, y)}）。`);
     }
 
-    search(a) {
+    search(a, count = 1, label = null) {
       const c = this.cell(a.x, a.y);
       if (!c.draws.length) throw new ActionError(`${c.name}已經被搜刮一空了。`);
-      let found = c.draws.shift();
-      c.searched++;
       const extra = a.profession ? D().professions[a.profession].passive.extra_cards || 0 : 0;
-      if (extra) found = found.concat(Array.from({ length: extra }, () => drawCard(this.rng, c.type)));
-      a.stamina = Math.max(0, a.stamina - D().settings.stamina.search);
+      let found = [];
+      for (let i = 0; i < count && c.draws.length; i++) {
+        found = found.concat(c.draws.shift());
+        c.searched++;
+        if (extra) found = found.concat(Array.from({ length: extra }, () => drawCard(this.rng, c.type)));
+        a.stamina = Math.max(0, a.stamina - D().settings.stamina.search);
+      }
       if (a.isPlayer) {
         for (const s of found) inv.add(c.ground, s.item_id, s.qty);
-        this.say(`搜刮${c.name}（剩 ${c.draws.length} 次）：找到 ${this.fmt(found)}。`, "loot");
+        this.say(`${label || `搜刮${c.name}`}（剩 ${c.draws.length} 次）：找到 ${this.fmt(found)}。`, "loot");
         delete this.intuition[key(a.x, a.y)];
       } else {
         for (const s of found) {
@@ -685,7 +718,7 @@
         const counts = {};
         names.forEach((n) => (counts[n] = (counts[n] || 0) + 1));
         const what = Object.entries(counts).map(([n, k]) => (n === "人影" ? `${["", "一", "兩", "三", "四", "五", "六", "七"][k] || k} 個人影` : k > 1 ? `${n} ×${k}` : n)).join("、");
-        return `${compass(dx, dy)}邊的${this.cell(a.x + dx, a.y + dy).name}有${what}`;
+        return `${compass(dx, dy)}邊的${this.cell(a.x + dx, a.y + dy).name}（${coord(a.x + dx, a.y + dy)}）有${what}`;
       });
       this.say(parts.length ? `你躲在暗處觀察四周：${parts.join("；")}。` : "你躲在暗處觀察四周，沒看到任何動靜。", "sound");
       const around = Object.values(DIRS).map(([dx, dy]) => [a.x + dx, a.y + dy]).filter(([x, y]) => this.inBounds(x, y));
@@ -693,7 +726,7 @@
       this.noteVehicles(around);
       const found = Object.keys(this.knownVehicles).filter((id) => !before.has(id)).map((id) => this.vehicles[id]);
       if (found.length) {
-        this.say("你看到附近停著：" + found.map((v) => `${compass(v.x - a.x, v.y - a.y)}邊${this.cell(v.x, v.y).name}的${D().vehicles.vehicles[v.type].name}`).join("、") + "（已標在地圖上）。", "loot");
+        this.say("你看到附近停著：" + found.map((v) => `${compass(v.x - a.x, v.y - a.y)}邊${this.cell(v.x, v.y).name}（${coord(v.x, v.y)}）的${D().vehicles.vehicles[v.type].name}`).join("、") + "（已標在地圖上）。", "loot");
       }
     }
 
@@ -809,7 +842,8 @@
     detects(a, b) {
       const c = C(), cellType = D().map.types[this.cell(b.x, b.y).type];
       const scout = (a.observing ? c.observe_scout : 0) + (this.npcDef(a)?.scout || 0);
-      const stealth = (b.hidden ? c.hide_stealth : 0) + (cellType.hide_bonus || 0) + (b.vehicleId ? c.vehicle_stealth : 0);
+      const stealth = (b.hidden ? c.hide_stealth : 0) + (cellType.hide_bonus || 0) + (b.vehicleId ? c.vehicle_stealth : 0)
+        + (b.busy ? c.busy_stealth : 0);
       return this.rng.random() < clamp(c.base_detect + scout - stealth, 0.05, 0.95);
     }
     fireChance(a) {
@@ -1163,7 +1197,7 @@
         if (t === ph.announce) this.say(`【廣播】火山灰即將擴散！第 ${ph.apply} 回合後，安全區縮小為 ${ph.size}×${ph.size}（地圖白框）。`, "zone");
         if (t === ph.apply) this.say("【廣播】火山灰已覆蓋安全區以外的區域，待在圈外每回合會扣血。", "zone");
       }
-      if (t === z.final_reveal_turn) this.say(`【廣播】最終撤離點確認：${this.cell(...this.final).name}！`, "zone");
+      if (t === z.final_reveal_turn) this.say(`【廣播】最終撤離點確認：${this.cell(...this.final).name}（${coord(...this.final)}）！`, "zone");
       if (t === this.endTurn) this.say("【廣播】火山灰覆蓋了整座城市……", "zone");
     }
 
@@ -1241,6 +1275,7 @@
           inventory: p.inventory.map((s) => itemView(s, true)), vehicle: veh ? vehView(veh) : null,
           extractProgress: p.extractProgress, oxygenTurns: p.oxygenTurns, gold: inv.count(p.inventory, "gold"),
           bleeding: p.bleeding, hidden: p.hidden,
+          vehicleSteps: veh ? d.vehicles.vehicles[veh.type].steps + ((d.professions[p.profession].passive || {}).vehicle_steps_bonus || 0) : null,
           weapon: { name: current.name, auto: !p.weapon, loaded: current.gun ? p.loaded[current.id] : null,
             mag: current.gun ? current.mag : null, bash: !!current.bash },
           armor: ["block", "reduction", "headshot"].map((k) => this.bestWorn(p, k)).filter(Boolean).map((b) => item(b.id).name),
@@ -1248,13 +1283,14 @@
         combat: p.combat ? personView(this.actors[p.combat]) : null,
         people,
         location: {
-          name: c.name, label: d.map.types[c.type].label, description: this.locationText,
+          name: c.name, coord: coord(c.x, c.y), label: d.map.types[c.type].label, description: this.locationText,
           searchesLeft: c.draws.length, searchLimit: c.draws.length + c.searched,
           ground: c.ground.map((s) => itemView(s, false)), corpses: c.corpses.map((x) => x.name),
           vehicles: Object.values(this.vehicles).filter((v) => v.x === p.x && v.y === p.y && v.id !== p.vehicleId).map(vehView),
           extraction: here && { name: here.name, requirement: this.requirementText(here.requirement) },
         },
-        cells: Object.values(this.cells).map((x) => ({ x: x.x, y: x.y, name: x.name, type: x.type,
+        cells: Object.values(this.cells).map((x) => ({ x: x.x, y: x.y, name: x.name, type: x.type, coord: coord(x.x, x.y),
+          vehicleOk: d.map.types[x.type].vehicle,
           label: d.map.types[x.type].label, left: x.draws.length, searched: x.searched, corpse: x.corpses.length > 0 })),
         zone: {
           current: zone.current(this.squares, this.turn), next: zone.announcedNext(this.squares, this.turn),
@@ -1271,6 +1307,7 @@
     }
   }
 
-  Game.VERSION = 5; // 存檔格式版本：改了遊戲狀態結構就加一，舊的進行中場次會被丟掉
+  Game.VERSION = 5;
+  Game.coord = coord; // 存檔格式版本：改了遊戲狀態結構就加一，舊的進行中場次會被丟掉
   root.FH = { Game, ActionError, RNG, inv, zone, generateSquares, contains, item, drawCard, drawSearch };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -379,3 +379,66 @@ test("每一個出生點都能開局，附近都有一台車（含被山包圍�
     assert.ok(globalThis.FH_DATA.map.types[g.cell(v.x, v.y).type].vehicle);
   }
 });
+
+// ---------------------------------------------------------------- v0.6：徹底搜刮、座標、載具步數
+test("徹底搜刮：2 回合翻完 3 次份，比快速搜刮省 1 回合", () => {
+  const { g, p } = setup();
+  p.x = 4; // 新生站（E4）：一般地點可以搜 3 次（D4 是廢墟，只能搜 1 次）
+  const c = g.cell(4, 3);
+  assert.equal(c.draws.length, 3);
+  g.act({ type: "search_all" });
+  assert.equal(g.turn, 3);
+  assert.equal(c.draws.length, 0);
+  assert.equal(c.searched, 3);
+  assert.equal(p.stamina, 100 - 15);
+  assert.ok(g.log.some((l) => /徹底搜刮.*（2\/2）/.test(l.text)));
+  assert.throws(() => g.act({ type: "search_all" }), ActionError);
+});
+
+test("徹底搜刮：只剩 1 次份時就是一般搜刮（1 回合）", () => {
+  const { g, p } = setup();
+  p.x = 4;
+  g.act({ type: "search" }); g.act({ type: "search" });
+  const t = g.turn;
+  g.act({ type: "search_all" });
+  assert.equal(g.turn, t + 1);
+});
+
+test("徹底搜刮：第一回合被打就中斷，剩下的留在原地；翻找時比較容易被發現", () => {
+  const { g, p } = setup();
+  p.x = 4;
+  npc(g, "dogs", 4, 3);
+  g.detects = (a) => !a.isPlayer; // 狗發現你、你沒發現狗 → 偷襲
+  g.act({ type: "search_all" });
+  assert.ok(p.combat);
+  assert.equal(g.cell(4, 3).draws.length, 1);
+  assert.ok(g.log.some((l) => /被打斷/.test(l.text)));
+  // 隱匿懲罰
+  const { g: g2, p: p2 } = setup();
+  const dog = npc(g2, "wanderer", 3, 3);
+  g2.rng.random = () => 0.65; // 發現機率：平常 60%（看不到）、翻找中 75%（看得到）
+  p2.busy = true; assert.equal(g2.detects(dog, p2), true);
+  p2.busy = false; assert.equal(g2.detects(dog, p2), false);
+});
+
+test("地圖座標：欄 A～G、列 1～7", () => {
+  assert.equal(Game.coord(0, 0), "A1");
+  assert.equal(Game.coord(2, 2), "C3"); // 中央車站
+  assert.equal(Game.coord(6, 6), "G7");
+  const { g } = setup();
+  assert.equal(g.view().location.coord, "D4");
+  g.act({ type: "move", direction: "N" });
+  assert.ok(g.log.some((l) => /（D3）/.test(l.text)));
+});
+
+test("騎車可以選走幾格；畫面告訴你一回合最多幾格", () => {
+  const { g, p } = setup("courier");
+  for (const v of Object.values(g.vehicles)) { v.x = 0; v.y = 3; }
+  p.x = 0; p.y = 3;
+  g.act({ type: "enter_vehicle" });
+  assert.equal(g.view().player.vehicleSteps, 4); // 機車 3 + 外送員 1
+  g.act({ type: "move", direction: "E", mode: "vehicle", steps: 1 });
+  assert.deepEqual([p.x, p.y], [1, 3]);
+  g.act({ type: "move", direction: "E", mode: "vehicle", steps: 2 });
+  assert.deepEqual([p.x, p.y], [3, 3]);
+});
