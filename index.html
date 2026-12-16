@@ -4,12 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>霧港撤離 Fog Harbor</title>
-  <link rel="stylesheet" href="css/style.css?v=0.6.1">
+  <link rel="stylesheet" href="css/style.css?v=0.7.0">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌋</text></svg>">
 </head>
 <body>
   <header class="topbar">
-    <h1>霧港撤離 <small>FOG HARBOR</small> <span class="ver">v0.6.1</span></h1>
+    <h1>霧港撤離 <small>FOG HARBOR</small> <span class="ver">v0.7.0</span></h1>
     <div class="top-right">
       <div id="topinfo"></div>
       <button id="btn-tutorial" class="tut-btn">📖 教學</button>
@@ -21,10 +21,13 @@
     <section class="panel">
       <h2>金庫</h2>
       <p class="big">💰 <span id="sh-gold"></span> 金幣</p>
+      <p class="big diamonds">💎 <span id="sh-diamonds"></span> <small class="muted">鑽石只能用來升級設施、解鎖職業</small></p>
       <p class="muted">財物 <span id="sh-vault-weight"></span>kg（金幣不佔金庫重量）</p>
       <ul id="sh-vault" class="list"></ul>
       <h3>已購裝備（下一場帶進場）</h3>
       <ul id="sh-stash" class="list"></ul>
+      <h3>設施升級</h3>
+      <div id="sh-upgrades" class="upgrades"></div>
     </section>
 
     <section class="panel">
@@ -67,7 +70,7 @@
         <span><i class="sw me"></i>📍 你</span><span><i class="sw reach"></i>這回合走得到</span>
         <span><i class="sw ash"></i>火山灰</span>
         <span><i class="sw doomed"></i>即將被覆蓋</span>
-        <span>⛴ 撤離點</span><span>★ 最終撤離點</span><span>💀 屍體</span><span>🚲🛵🚗 看過的載具</span>
+        <span>⛴ 撤離點</span><span>★ 最終撤離點</span><span>💀 屍體</span><span><i class="sw intel"></i>情報：最終撤離點區域</span><span>🚲🛵🚗 看過的載具</span>
       </div>
     </section>
 
@@ -120,11 +123,11 @@
     </div>
   </div>
 
-  <script src="js/config.js?v=0.6.1"></script>
-  <script src="js/data.js?v=0.6.1"></script>
-  <script src="js/engine.js?v=0.6.1"></script>
-  <script src="js/safehouse.js?v=0.6.1"></script>
-  <script src="js/llm.js?v=0.6.1"></script>
-  <script src="js/app.js?v=0.6.1"></script>
+  <script src="js/config.js?v=0.7.0"></script>
+  <script src="js/data.js?v=0.7.0"></script>
+  <script src="js/engine.js?v=0.7.0"></script>
+  <script src="js/safehouse.js?v=0.7.0"></script>
+  <script src="js/llm.js?v=0.7.0"></script>
+  <script src="js/app.js?v=0.7.0"></script>
 </body>
 </html>

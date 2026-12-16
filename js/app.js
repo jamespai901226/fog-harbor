@@ -35,9 +35,22 @@
   function renderSafehouse() {
     const p = S.profile;
     const itemName = (id) => window.FH.item(id).name;
-    $("topinfo").innerHTML = `<span class="pill">安全屋</span><span class="pill">💰 ${p.gold}</span>`;
+    $("topinfo").innerHTML = `<span class="pill">安全屋</span><span class="pill">💰 ${p.gold}</span><span class="pill">💎 ${p.diamonds || 0}</span>`;
+    $("sh-diamonds").textContent = p.diamonds || 0;
     $("sh-gold").textContent = p.gold;
-    $("sh-vault-weight").textContent = `${SH.vaultWeight(p)} / ${D.settings.vault.item_weight_cap}`;
+    $("sh-vault-weight").textContent = `${SH.vaultWeight(p)} / ${SH.vaultCap(p)}`;
+
+    // 設施升級
+    $("sh-upgrades").innerHTML = Object.entries(D.settings.upgrades).map(([key, up]) => {
+      const lv = p.levels[key] ?? up.start, cost = up.costs[lv + 1];
+      const can = cost && p.gold >= cost.gold && (p.diamonds || 0) >= cost.diamonds;
+      const price = cost ? [cost.gold ? `${cost.gold} 金幣` : "", cost.diamonds ? `💎×${cost.diamonds}` : ""].filter(Boolean).join("＋") : "";
+      return `<div class="upgrade"><div><b>${up.icon} ${esc(up.name)}</b> <span class="tag">Lv${lv}</span>
+          <small class="muted">${esc(up.effects[lv])}</small>
+          ${cost ? `<small>升級後：${esc(up.effects[lv + 1])}</small>` : ""}</div>
+        ${cost ? `<button data-upgrade="${key}" ${can ? "" : "disabled"} title="${esc(price)}">${lv === 0 ? "建造" : "升級"}<br><small>${esc(price)}</small></button>`
+          : `<span class="muted small">已滿級</span>`}</div>`;
+    }).join("");
     $("sh-vault").innerHTML = p.vault.length
       ? p.vault.map((v) => `<li><span class="name">${esc(itemName(v.item_id))} ×${v.qty}</span>
           <span class="muted">${window.FH.item(v.item_id).value * v.qty}</span><button data-sell="${v.item_id}">賣 1</button></li>`).join("")
@@ -62,7 +75,7 @@
     $("sh-profs").innerHTML = Object.entries(D.professions).map(([id, pr]) => {
       const ok = p.unlocked.includes(id);
       return `<label class="${ok ? "" : "locked"}"><input type="radio" name="prof" value="${id}" ${ok ? "" : "disabled"} ${id === sel ? "checked" : ""}>
-        <b>${esc(pr.name)}</b>${ok ? "" : `<span class="tag">💎×${pr.unlock_diamonds} 解鎖</span>`}
+        <b>${esc(pr.name)}</b>${ok ? "" : `<button class="mini unlock" data-unlock="${id}" ${(p.diamonds || 0) >= pr.unlock_diamonds ? "" : "disabled"}>💎×${pr.unlock_diamonds} 解鎖</button>`}
         <span class="desc">${esc(pr.passive_text)}｜技能「${esc(pr.skill.name)}」${esc(pr.skill.text)}</span></label>`;
     }).join("");
 
@@ -99,6 +112,9 @@
 
   $("safehouse").addEventListener("click", (e) => {
     if (e.target.name === "diff") return renderSafehouse();
+    const { upgrade, unlock } = e.target.closest("button")?.dataset || {};
+    if (upgrade) return run(() => { toast(SH.upgrade(S.profile, upgrade), true); SH.save(S.profile); renderSafehouse(); });
+    if (unlock) { e.preventDefault(); return run(() => { toast(SH.unlockProfession(S.profile, unlock), true); SH.save(S.profile); renderSafehouse(); }); }
     const { buy, sell } = e.target.dataset;
     if (buy) run(() => { toast(SH.buy(S.profile, buy), true); SH.save(S.profile); renderSafehouse(); });
     if (sell) run(() => { toast(SH.sell(S.profile, sell, Number(e.target.dataset.qty) || 1), true); SH.save(S.profile); renderSafehouse(); });
@@ -179,6 +195,7 @@
         <span class="muted">${it.weight}kg</span><button data-drop="${it.id}">丟</button></li>`;
     }
     const extra = it.category === "valuable" ? `<span class="tag">財物 ${it.value * it.qty}</span>`
+      : it.category === "diamond" ? `<span class="tag">💎 帶出去可升級</span>`
       : it.capacity ? `<span class="tag">${it.capacity} 格</span>`
       : it.durability != null ? `<span class="tag">耐久 ${it.durability}</span>` : "";
     const cal = it.caliber ? `<span class="tag">用 ${esc(it.caliber)}</span>` : "";
@@ -221,6 +238,7 @@
       const rc = S.reach[`${c.x},${c.y}`];
       if (rc) cls.push("reach", rc.run ? "reach-run" : "reach-go");
       if (isFinal(c)) cls.push("final");
+      if (r.intelArea && !r.final && inSq(r.intelArea, c.x, c.y)) cls.push("intel");
       const ex = extractAt[`${c.x},${c.y}`];
       const vs = r.knownVehicles.filter((v) => v.x === c.x && v.y === c.y);
       const icons = (ex ? EXTRACT_ICON[ex.id] || "⛴" : "") + (isFinal(c) ? "★" : "") + (c.corpse ? "💀" : "") + vs.map((v) => VEHICLE_ICON[v.type] || "🚗").join("");
@@ -485,6 +503,7 @@
         <li><b>難度</b>：簡單／中／難，撤離時財物價值 ×1.0／×1.2／×1.5，但敵人越多、越兇。</li>
         <li><b>帶金幣進場</b>：撤離點「北郊機場」要付 300 金幣；死掉金幣也會掉。</li>
         <li><b>保險</b>：只保金幣，死亡時退回一部分。</li>
+        <li><b>設施升級</b>：用金幣和 💎 鑽石升級商店（軍規武器）、保險櫃台（高額險）、金庫（容量）、情報室（開局知道最終撤離點區域），也能解鎖狙擊手、醫生、工程師。鑽石要從霧港帶出來：中央銀行金庫、雲頂大樓的保全隊長身上都有。</li>
       </ul>`],
     ["移動與搜刮", `
       <ul>

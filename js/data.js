@@ -359,7 +359,7 @@
       {
         "id": "diamond",
         "name": "鑽石",
-        "category": "valuable",
+        "category": "diamond",
         "rarity": "legendary",
         "weight": 0.05,
         "slots": 1,
@@ -1677,7 +1677,11 @@
       "survivor_count": 7,
       "vault": {
         "item_weight_cap": 20,
-        "overflow_sell_ratio": 0.7
+        "overflow_sell_ratio": 0.7,
+        "caps": {
+          "1": 20,
+          "2": 40
+        }
       },
       "insurance": {
         "none": {
@@ -1856,6 +1860,68 @@
             10
           ],
           "hit": 0.9
+        }
+      },
+      "upgrades": {
+        "shop": {
+          "name": "商店",
+          "icon": "🏪",
+          "start": 1,
+          "costs": {
+            "2": {
+              "gold": 3000,
+              "diamonds": 1
+            }
+          },
+          "effects": {
+            "1": "基本物資",
+            "2": "軍規武器、5.56／7.62 彈匣、軍用背心"
+          }
+        },
+        "insurance": {
+          "name": "保險櫃台",
+          "icon": "📄",
+          "start": 1,
+          "costs": {
+            "2": {
+              "gold": 2000,
+              "diamonds": 1
+            }
+          },
+          "effects": {
+            "1": "基本險、標準險",
+            "2": "解鎖高額險（保留 80%，上限 3000）"
+          }
+        },
+        "vault": {
+          "name": "金庫",
+          "icon": "🔐",
+          "start": 1,
+          "costs": {
+            "2": {
+              "gold": 1500,
+              "diamonds": 0
+            }
+          },
+          "effects": {
+            "1": "財物上限 20kg",
+            "2": "財物上限 40kg"
+          }
+        },
+        "intel": {
+          "name": "情報室",
+          "icon": "📡",
+          "start": 0,
+          "costs": {
+            "1": {
+              "gold": 2000,
+              "diamonds": 1
+            }
+          },
+          "effects": {
+            "0": "未建造",
+            "1": "開局就知道最終撤離點在哪個 3×3 區域"
+          }
         }
       }
     },

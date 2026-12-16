@@ -202,7 +202,7 @@
 
   class Game {
     static create({ profession, gold = 0, insurance = "none", difficulty = "normal", stashItems = [], stashVehicles = [],
-      seed = null, npcs = true, survivors = null, worldVehicles = true }) {
+      seed = null, npcs = true, survivors = null, worldVehicles = true, intel = false }) {
       const d = D(), g = new Game();
       g.id = Math.random().toString(36).slice(2, 10);
       g.version = Game.VERSION;
@@ -228,6 +228,7 @@
       const f = g.rng.choice(Object.values(g.cells).filter((c) => c.type !== "ruin"));
       g.final = [f.x, f.y];
       g.squares = generateSquares(g.rng, g.width, d.zone.phases.map((p) => p.size), g.final);
+      g.intelArea = intel ? g.squares[2] : null; // 情報室：開局就知道最終撤離點在哪個 3×3 區域
 
       const [px, py] = g.randomCell();
       const p = g.newActor("player", "你", px, py, { isPlayer: true, profession, kind: "player" });
@@ -256,6 +257,10 @@
 
       g.say("火山爆發了！你在霧港市醒來，只有成功撤離，身上的財物才帶得回安全屋。", "system");
       g.say(`難度：${d.settings.difficulty[g.difficulty].name}（撤離時財物價值 ×${d.settings.difficulty[g.difficulty].payout}）。`, "system");
+      if (g.intelArea) {
+        const a = g.intelArea;
+        g.say(`【情報室】最終撤離點在 ${coord(a.x0, a.y0)}～${coord(a.x0 + a.size - 1, a.y0 + a.size - 1)} 這一帶（地圖上的金色虛線框）。`, "zone");
+      }
       g.lastPos = [px, py];
       g.refreshLocation();
       g.say(g.locationText);
@@ -1209,6 +1214,7 @@
         const total = vals.reduce((n, s) => n + item(s.item_id).value * s.qty, 0);
         const mult = D().settings.difficulty[this.difficulty].payout;
         Object.assign(r, { point, valuables: vals.map((s) => ({ ...s })), totalValue: total,
+          diamonds: inv.count(p.inventory, "diamond"),
           payout: mult, bonusGold: Math.floor(total * (mult - 1)) });
       } else {
         const ins = D().settings.insurance[this.insurance];
@@ -1300,6 +1306,7 @@
           requirement: this.requirementText(pt.requirement), open: !this.covered(...pt.location) })),
         final: this.turn >= d.zone.final_reveal_turn ? { x: this.final[0], y: this.final[1], name: this.cell(...this.final).name } : null,
         intuition: this.intuition,
+        intelArea: this.intelArea || null,
         knownVehicles: Object.keys(this.knownVehicles || {}).map((id) => this.vehicles[id])
           .filter((v) => v && v.id !== p.vehicleId).map((v) => ({ x: v.x, y: v.y, type: v.type, name: d.vehicles.vehicles[v.type].name })),
         log: this.log.slice(-100),
