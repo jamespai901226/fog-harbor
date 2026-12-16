@@ -229,7 +229,7 @@
         vs.length ? `載具：${vs.map((v) => v.name).join("、")}` : "",
         seen ? `直覺：${seen.join("、") || "空的"}` : ""].filter(Boolean).join("\n");
       return `<div class="${cls.join(" ")}" data-x="${c.x}" data-y="${c.y}" title="${esc(tip)}">
-        <span class="icons">${icons}</span><span class="nm">${esc(c.name)}</span>
+        <span class="icons">${icons}</span><span class="nm">${esc(c.name)}</span>${c.x === p.x && c.y === p.y ? `<span class="you">📍 你</span>` : ""}
         <span class="tp">${esc(c.label)}</span><span class="dots">${"●".repeat(c.left)}${"○".repeat(c.searched)}</span></div>`;
     };
     const byPos = {};
