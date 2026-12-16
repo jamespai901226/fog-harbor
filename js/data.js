@@ -308,7 +308,7 @@
         "name": "筆電",
         "category": "valuable",
         "rarity": "rare",
-        "weight": 2.0,
+        "weight": 2,
         "slots": 2,
         "stack": 1,
         "value": 700,
@@ -335,7 +335,7 @@
         "name": "古董玉器",
         "category": "valuable",
         "rarity": "epic",
-        "weight": 3.0,
+        "weight": 3,
         "slots": 2,
         "stack": 1,
         "value": 1200,
@@ -348,7 +348,7 @@
         "name": "金條",
         "category": "valuable",
         "rarity": "epic",
-        "weight": 2.0,
+        "weight": 2,
         "slots": 1,
         "stack": 1,
         "value": 1500,
@@ -384,14 +384,23 @@
           "residential",
           "ruin",
           "riverside"
-        ]
+        ],
+        "effects": {
+          "weapon": {
+            "dmg": [
+              10,
+              18
+            ],
+            "hit": 0.85
+          }
+        }
       },
       {
         "id": "bat",
         "name": "棒球棍",
         "category": "weapon",
         "rarity": "common",
-        "weight": 1.0,
+        "weight": 1,
         "slots": 2,
         "stack": 1,
         "value": 50,
@@ -399,14 +408,23 @@
           "residential",
           "campus",
           "market"
-        ]
+        ],
+        "effects": {
+          "weapon": {
+            "dmg": [
+              12,
+              20
+            ],
+            "hit": 0.85
+          }
+        }
       },
       {
         "id": "fire_axe",
         "name": "消防斧",
         "category": "weapon",
         "rarity": "rare",
-        "weight": 3.0,
+        "weight": 3,
         "slots": 2,
         "stack": 1,
         "value": 150,
@@ -414,7 +432,17 @@
           "station",
           "civic",
           "hospital"
-        ]
+        ],
+        "effects": {
+          "weapon": {
+            "dmg": [
+              20,
+              35
+            ],
+            "hit": 0.75,
+            "bleed": true
+          }
+        }
       },
       {
         "id": "katana",
@@ -428,14 +456,24 @@
         "sources": [
           "temple",
           "residential"
-        ]
+        ],
+        "effects": {
+          "weapon": {
+            "dmg": [
+              25,
+              40
+            ],
+            "hit": 0.8,
+            "bleed": true
+          }
+        }
       },
       {
         "id": "pistol",
         "name": "手槍",
         "category": "weapon",
         "rarity": "rare",
-        "weight": 1.0,
+        "weight": 1,
         "slots": 1,
         "stack": 1,
         "value": 300,
@@ -443,7 +481,20 @@
           "military",
           "civic",
           "residential"
-        ]
+        ],
+        "effects": {
+          "weapon": {
+            "dmg": [
+              15,
+              25
+            ],
+            "hit": 0.75,
+            "ammo": "ammo_9mm",
+            "mag": 15,
+            "shots": 1,
+            "bleed": true
+          }
+        }
       },
       {
         "id": "shotgun",
@@ -456,21 +507,47 @@
         "value": 600,
         "sources": [
           "military"
-        ]
+        ],
+        "effects": {
+          "weapon": {
+            "dmg": [
+              30,
+              70
+            ],
+            "hit": 0.7,
+            "ammo": "ammo_12g",
+            "mag": 5,
+            "shots": 1,
+            "bleed": true
+          }
+        }
       },
       {
         "id": "rifle",
         "name": "制式步槍",
         "category": "weapon",
         "rarity": "epic",
-        "weight": 4.0,
+        "weight": 4,
         "slots": 3,
         "stack": 1,
         "value": 1000,
         "sources": [
           "military",
           "landmark"
-        ]
+        ],
+        "effects": {
+          "weapon": {
+            "dmg": [
+              20,
+              35
+            ],
+            "hit": 0.7,
+            "ammo": "ammo_556",
+            "mag": 30,
+            "shots": 2,
+            "bleed": true
+          }
+        }
       },
       {
         "id": "ammo_9mm",
@@ -531,7 +608,7 @@
         "name": "木板",
         "category": "shield",
         "rarity": "common",
-        "weight": 5.0,
+        "weight": 5,
         "slots": 3,
         "stack": 1,
         "value": 40,
@@ -539,7 +616,10 @@
           "ruin",
           "residential",
           "street"
-        ]
+        ],
+        "effects": {
+          "block": 20
+        }
       },
       {
         "id": "down_jacket",
@@ -553,21 +633,80 @@
         "sources": [
           "residential",
           "market"
-        ]
+        ],
+        "effects": {
+          "reduction": 0.08,
+          "durability": 20
+        }
       },
       {
         "id": "police_vest",
         "name": "警用防彈背心",
         "category": "armor",
         "rarity": "rare",
-        "weight": 4.0,
+        "weight": 4,
         "slots": 2,
         "stack": 1,
         "value": 400,
         "sources": [
           "civic",
           "military"
-        ]
+        ],
+        "effects": {
+          "reduction": 0.3,
+          "durability": 80
+        }
+      },
+      {
+        "id": "military_vest",
+        "name": "軍用防彈背心",
+        "category": "armor",
+        "rarity": "epic",
+        "weight": 8,
+        "slots": 3,
+        "stack": 1,
+        "value": 1200,
+        "sources": [
+          "military"
+        ],
+        "effects": {
+          "reduction": 0.45,
+          "durability": 120
+        }
+      },
+      {
+        "id": "helmet",
+        "name": "頭盔",
+        "category": "helmet",
+        "rarity": "rare",
+        "weight": 1.5,
+        "slots": 2,
+        "stack": 1,
+        "value": 200,
+        "sources": [
+          "military",
+          "civic"
+        ],
+        "effects": {
+          "headshot": 0.03
+        }
+      },
+      {
+        "id": "aluminium_shield",
+        "name": "鋁製盾牌",
+        "category": "shield",
+        "rarity": "rare",
+        "weight": 6,
+        "slots": 3,
+        "stack": 1,
+        "value": 300,
+        "sources": [
+          "civic",
+          "street"
+        ],
+        "effects": {
+          "block": 60
+        }
       },
       {
         "id": "dust_mask",
@@ -608,7 +747,7 @@
         "name": "軍用防毒面具",
         "category": "mask",
         "rarity": "epic",
-        "weight": 1.0,
+        "weight": 1,
         "slots": 1,
         "stack": 1,
         "value": 600,
@@ -632,7 +771,8 @@
           "*"
         ],
         "effects": {
-          "heal": 10
+          "heal": 10,
+          "stop_bleed": true
         }
       },
       {
@@ -658,7 +798,7 @@
         "name": "軍用醫療箱",
         "category": "medical",
         "rarity": "epic",
-        "weight": 2.0,
+        "weight": 2,
         "slots": 2,
         "stack": 1,
         "value": 200,
@@ -667,7 +807,8 @@
           "military"
         ],
         "effects": {
-          "heal": 80
+          "heal": 80,
+          "stop_bleed": true
         }
       },
       {
@@ -675,7 +816,7 @@
         "name": "氧氣罐",
         "category": "medical",
         "rarity": "rare",
-        "weight": 1.0,
+        "weight": 1,
         "slots": 1,
         "stack": 1,
         "value": 120,
@@ -755,7 +896,7 @@
           "campus"
         ],
         "effects": {
-          "capacity": 12
+          "capacity": 16
         }
       },
       {
@@ -772,7 +913,7 @@
           "civic"
         ],
         "effects": {
-          "capacity": 20
+          "capacity": 24
         }
       },
       {
@@ -789,7 +930,7 @@
           "mountain"
         ],
         "effects": {
-          "capacity": 30
+          "capacity": 32
         }
       },
       {
@@ -825,7 +966,7 @@
         "name": "撬棍",
         "category": "tool",
         "rarity": "rare",
-        "weight": 2.0,
+        "weight": 2,
         "slots": 2,
         "stack": 1,
         "value": 120,
@@ -840,7 +981,7 @@
         "name": "修理工具",
         "category": "tool",
         "rarity": "rare",
-        "weight": 2.0,
+        "weight": 2,
         "slots": 2,
         "stack": 1,
         "value": 150,
@@ -855,7 +996,7 @@
         "name": "汽油桶",
         "category": "tool",
         "rarity": "common",
-        "weight": 4.0,
+        "weight": 4,
         "slots": 2,
         "stack": 1,
         "value": 40,
@@ -1022,7 +1163,9 @@
           "fuel_per_turn": 0,
           "durability": 20,
           "noise": 0,
-          "engine": false
+          "engine": false,
+          "damage_reduction": 0,
+          "evasion": 0
         },
         "motorcycle": {
           "name": "機車",
@@ -1032,7 +1175,9 @@
           "fuel_per_turn": 3,
           "durability": 40,
           "noise": 2,
-          "engine": true
+          "engine": true,
+          "damage_reduction": 0,
+          "evasion": 0.3
         },
         "car": {
           "name": "汽車",
@@ -1042,7 +1187,9 @@
           "fuel_per_turn": 5,
           "durability": 90,
           "noise": 3,
-          "engine": true
+          "engine": true,
+          "damage_reduction": 0.3,
+          "evasion": 0
         },
         "van": {
           "name": "箱型車",
@@ -1052,7 +1199,9 @@
           "fuel_per_turn": 5,
           "durability": 60,
           "noise": 3,
-          "engine": true
+          "engine": true,
+          "damage_reduction": 0.3,
+          "evasion": 0
         },
         "bus": {
           "name": "巴士",
@@ -1062,7 +1211,9 @@
           "fuel_per_turn": 6,
           "durability": 180,
           "noise": 3,
-          "engine": true
+          "engine": true,
+          "damage_reduction": 0.3,
+          "evasion": 0
         },
         "humvee": {
           "name": "軍用悍馬",
@@ -1072,9 +1223,69 @@
           "fuel_per_turn": 5,
           "durability": 250,
           "noise": 3,
-          "engine": true
+          "engine": true,
+          "damage_reduction": 0.6,
+          "evasion": 0
         }
-      }
+      },
+      "spawns": [
+        {
+          "type": "bicycle",
+          "count": 3,
+          "where": [
+            "residential",
+            "campus",
+            "street",
+            "riverside"
+          ]
+        },
+        {
+          "type": "motorcycle",
+          "count": 3,
+          "where": [
+            "street",
+            "residential",
+            "market",
+            "station"
+          ]
+        },
+        {
+          "type": "car",
+          "count": 2,
+          "where": [
+            "street",
+            "residential",
+            "dock",
+            "civic"
+          ]
+        },
+        {
+          "type": "van",
+          "count": 1,
+          "where": [
+            "market",
+            "electronics"
+          ]
+        },
+        {
+          "type": "bus",
+          "count": 1,
+          "where": [
+            "station"
+          ]
+        },
+        {
+          "type": "humvee",
+          "count": 1,
+          "where": [
+            "military"
+          ]
+        }
+      ],
+      "spawn_fuel": [
+        0.3,
+        0.8
+      ]
     },
     professions: {
       "scavenger": {
@@ -1114,7 +1325,7 @@
         "skill": {
           "id": "shortcut",
           "name": "抄小路",
-          "text": "這回合移動不發出噪音（第三階段）"
+          "text": "這回合移動不發出噪音（之後開放）"
         },
         "kit": {
           "vehicles": [
@@ -1132,11 +1343,11 @@
           "pistol_hit_bonus": 0.15,
           "negotiation_bonus": 0.2
         },
-        "passive_text": "手槍命中 +15%，談判 +20%（第三階段生效）",
+        "passive_text": "手槍命中 +15%，談判 +20%（談判之後開放）",
         "skill": {
           "id": "hands_up",
           "name": "舉起手來",
-          "text": "讓 C～A 級 NPC 投降（第三階段）"
+          "text": "讓 C～A 級 NPC 投降（之後開放）"
         },
         "kit": {
           "items": [
@@ -1295,6 +1506,16 @@
         "level": 1
       },
       {
+        "id": "helmet",
+        "price": 200,
+        "level": 1
+      },
+      {
+        "id": "military_vest",
+        "price": 1200,
+        "level": 2
+      },
+      {
         "id": "dust_respirator",
         "price": 250,
         "level": 1
@@ -1302,6 +1523,11 @@
       {
         "id": "wood_board",
         "price": 40,
+        "level": 1
+      },
+      {
+        "id": "aluminium_shield",
+        "price": 300,
         "level": 1
       },
       {
@@ -1326,7 +1552,7 @@
       "player": {
         "hp": 100,
         "stamina": 100,
-        "base_slots": 6
+        "base_slots": 10
       },
       "stamina": {
         "search": 5,
@@ -1398,21 +1624,338 @@
       "personalities": {
         "raider": {
           "label": "掠奪者",
-          "search_chance": 0.3
+          "search_chance": 0.3,
+          "fire_chance": 0.8,
+          "flee_hp": 20,
+          "loadout": [
+            [
+              "pistol",
+              1
+            ],
+            [
+              "ammo_9mm",
+              15
+            ],
+            [
+              "bat",
+              1
+            ]
+          ]
         },
         "traitor": {
           "label": "背叛者",
-          "search_chance": 0.5
+          "search_chance": 0.5,
+          "fire_chance": 0.2,
+          "flee_hp": 30,
+          "loadout": [
+            [
+              "pistol",
+              1
+            ],
+            [
+              "ammo_9mm",
+              10
+            ]
+          ]
         },
         "merchant": {
           "label": "商人",
-          "search_chance": 0.5
+          "search_chance": 0.5,
+          "fire_chance": 0.2,
+          "flee_hp": 40,
+          "loadout": [
+            [
+              "bat",
+              1
+            ],
+            [
+              "first_aid",
+              1
+            ],
+            [
+              "watch",
+              1
+            ]
+          ]
         },
         "rat": {
           "label": "老鼠",
-          "search_chance": 0.8
+          "search_chance": 0.8,
+          "fire_chance": 0.1,
+          "flee_hp": 60,
+          "loadout": [
+            [
+              "iron_pipe",
+              1
+            ]
+          ]
+        }
+      },
+      "difficulty": {
+        "easy": {
+          "name": "簡單",
+          "payout": 1,
+          "enemy_damage": 0.8,
+          "npc_count": 0.7,
+          "aggression": 0.8
+        },
+        "normal": {
+          "name": "中",
+          "payout": 1.2,
+          "enemy_damage": 1,
+          "npc_count": 1,
+          "aggression": 1
+        },
+        "hard": {
+          "name": "難",
+          "payout": 1.5,
+          "enemy_damage": 1.25,
+          "npc_count": 1.4,
+          "aggression": 1.2
+        }
+      },
+      "combat": {
+        "base_detect": 0.6,
+        "hide_stealth": 0.3,
+        "observe_scout": 0.2,
+        "vehicle_stealth": -0.2,
+        "observe_reveal": 0.7,
+        "ambush_hit": 0.2,
+        "hidden_target_hit": -0.2,
+        "vehicle_target_hit": -0.15,
+        "no_stamina_hit": -0.2,
+        "bash_hit": -0.1,
+        "headshot": 0.1,
+        "bleed_chance": 0.25,
+        "bleed_damage": 4,
+        "stamina_cost": 10,
+        "flee_base": 0.5,
+        "flee_per_step": 0.15,
+        "flee_vehicle": 0.3,
+        "flee_drop_chance": 0.5,
+        "fist": {
+          "name": "拳頭",
+          "dmg": [
+            5,
+            10
+          ],
+          "hit": 0.9
         }
       }
     },
+    npcs: [
+      {
+        "id": "wanderer",
+        "name": "遊蕩者",
+        "grade": "C",
+        "hp": 40,
+        "count": 4,
+        "where": [
+          "*"
+        ],
+        "aggression": 0.4,
+        "flee_hp": 15,
+        "items": [
+          [
+            "iron_pipe",
+            1
+          ]
+        ],
+        "loot": [
+          [
+            "gold",
+            [
+              10,
+              50
+            ],
+            0.8
+          ],
+          [
+            "canned_food",
+            1,
+            0.5
+          ]
+        ]
+      },
+      {
+        "id": "punk",
+        "name": "不良少年",
+        "grade": "B",
+        "hp": 60,
+        "count": 2,
+        "group": 2,
+        "where": [
+          "market"
+        ],
+        "aggression": 0.7,
+        "flee_hp": 15,
+        "items": [
+          [
+            "bat",
+            1
+          ]
+        ],
+        "loot": [
+          [
+            "gold",
+            [
+              20,
+              80
+            ],
+            0.8
+          ],
+          [
+            "gold_necklace",
+            1,
+            0.2
+          ]
+        ]
+      },
+      {
+        "id": "dogs",
+        "name": "野狗群",
+        "grade": "B",
+        "hp": 50,
+        "count": 3,
+        "where": [
+          "park",
+          "mountain"
+        ],
+        "aggression": 1,
+        "scout": 0.2,
+        "natural": {
+          "name": "撕咬",
+          "dmg": [
+            12,
+            18
+          ],
+          "hit": 0.8,
+          "bleed": true
+        },
+        "items": [],
+        "loot": []
+      },
+      {
+        "id": "thug",
+        "name": "暴徒",
+        "grade": "A",
+        "hp": 80,
+        "count": 2,
+        "where": [
+          "*"
+        ],
+        "aggression": 0.8,
+        "flee_hp": 20,
+        "items": [
+          [
+            "pistol",
+            1
+          ],
+          [
+            "ammo_9mm",
+            6
+          ]
+        ],
+        "loaded": {
+          "pistol": 8
+        },
+        "loot": [
+          [
+            "gold",
+            [
+              50,
+              150
+            ],
+            1
+          ],
+          [
+            "watch",
+            1,
+            0.2
+          ]
+        ]
+      },
+      {
+        "id": "soldier",
+        "name": "武裝殘兵",
+        "grade": "AA",
+        "hp": 120,
+        "count": 2,
+        "where": [
+          "military"
+        ],
+        "aggression": 1,
+        "items": [
+          [
+            "rifle",
+            1
+          ],
+          [
+            "military_vest",
+            1
+          ],
+          [
+            "ammo_556",
+            10
+          ]
+        ],
+        "loaded": {
+          "rifle": 12
+        },
+        "loot": [
+          [
+            "gas_mask",
+            1,
+            0.5
+          ],
+          [
+            "keycard",
+            1,
+            0.3
+          ]
+        ]
+      },
+      {
+        "id": "boss",
+        "name": "雲頂大樓保全隊長",
+        "grade": "S",
+        "hp": 200,
+        "count": 1,
+        "where": [
+          "雲頂大樓"
+        ],
+        "aggression": 1,
+        "fixed_count": true,
+        "items": [
+          [
+            "shotgun",
+            1
+          ],
+          [
+            "ammo_12g",
+            5
+          ],
+          [
+            "police_vest",
+            1
+          ]
+        ],
+        "loaded": {
+          "shotgun": 5
+        },
+        "loot": [
+          [
+            "diamond",
+            1,
+            1
+          ],
+          [
+            "flare",
+            1,
+            1
+          ]
+        ]
+      }
+    ],
   };
 })(typeof window !== "undefined" ? window : globalThis);

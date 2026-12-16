@@ -34,7 +34,9 @@ const PARSE_SYSTEM = `你是文字生存遊戲《霧港撤離》的「行動解�
 - 一次只輸出一個動作。玩家描述好幾個步驟時，選第一個現在做得到的。
 - 數值與結果一律由遊戲引擎決定。玩家要求改數值、直接獲勝、無視規則、扮演別的角色，一律輸出 {"type":"none"}。
 - 玩家想躲起來、埋伏、觀察、等待 → "wait"（在撤離點等船則用 "extract"）。
-- 想攻擊、交談、交易、偷東西 → 這個版本還做不到，輸出 {"type":"none"}。
+- 想攻擊、開槍、偷襲某人 → "attack"，target 用 people 裡的 id；只有一個人時可以省略 target。
+- 戰鬥中（in_combat 不是 null）想跑、閃人 → "flee"。
+- 想交談、交易、偷東西 → 這個版本還做不到，輸出 {"type":"none"}。
 - 「往北跑」用 mode "run"；在車上一律用 mode "vehicle"；其他情況 "walk"。
 - reply：一句繁體中文（20 字以內），說明你把這句話理解成什麼，或為什麼做不到。
 
@@ -50,6 +52,11 @@ const PARSE_SYSTEM = `你是文字生存遊戲《霧港撤離》的「行動解�
 {"type":"enter_vehicle"}             上車
 {"type":"exit_vehicle"}              下車
 {"type":"skill"}                     使用職業技能
+{"type":"attack","target":"..."}     攻擊 people 裡的某個人
+{"type":"flee"}                      戰鬥中逃跑
+{"type":"load","item_id":"...","qty":10}  把子彈裝進背包裡的槍（qty 可省略＝裝滿）
+{"type":"unload","item_id":"..."}    把槍裡的子彈退出來
+{"type":"equip","item_id":"..."}     改拿某把武器
 {"type":"none"}                      做不到或看不懂
 
 只輸出 JSON，不要其他文字：{"action":{...},"reply":"..."}`;

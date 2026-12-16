@@ -130,3 +130,37 @@ details summary { cursor: pointer; margin: .3rem 0; }
 .report h3 { margin: 0 0 .2rem; color: #2a2118; font-size: 1.05rem; border-bottom: 2px solid #2a2118; padding-bottom: .2rem; }
 .report .mast { font-size: .75rem; letter-spacing: .3em; color: #6a5a48; }
 .report p { margin: .4rem 0 0; font-size: .92rem; }
+
+/* 第三階段：教學、難度、人物、戰鬥 */
+.top-right { display: flex; align-items: center; gap: .8rem; }
+.tut-btn { border-color: var(--accent2); color: var(--accent2); }
+.diffs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.diffs label { border: 1px solid var(--line); border-radius: 6px; padding: .4rem; text-align: center; cursor: pointer; font-size: .85rem; }
+.diffs label.on { border-color: var(--accent); background: #2b1c14; }
+.diffs input { display: none; }
+.diffs b { display: block; font-size: 1rem; }
+.diff-desc { font-size: .8rem; margin: .3rem 0 0; }
+.person { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .45rem .5rem; background: #17131a; border-radius: 6px; margin-bottom: .35rem; border-left: 3px solid var(--line); }
+.person.npc { border-left-color: var(--danger); }
+.person.ambush { border-left-color: var(--ok); }
+.person .who { flex: 1; font-size: .9rem; }
+.person .who small { display: block; color: var(--muted); }
+.combat-box { border: 1px solid var(--danger); border-radius: 8px; padding: .6rem .8rem; background: #241417; }
+.combat-box .bar { margin-bottom: .3rem; }
+.combat-btns { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin-top: .5rem; }
+.combat-btns .attack { background: var(--danger); color: #fff; border: none; font-weight: bold; }
+.weapon-line { font-size: .85rem; margin-top: .3rem; }
+.weapon-line .warn { color: var(--accent); }
+.gunrow { display: flex; gap: .3rem; align-items: center; margin-top: .25rem; font-size: .8rem; }
+.gunrow input { width: 4.5em; padding: .1rem .3rem; }
+.list li.gun { flex-wrap: wrap; }
+.list li .equipped { color: var(--accent2); font-size: .75em; margin-left: .3em; }
+.bleed { color: var(--danger); font-weight: bold; }
+.log .combat { color: #ffb38a; } .log .sound { color: #9fd3ff; }
+.tut-box { max-width: 640px; }
+.tut-head { display: flex; justify-content: space-between; align-items: baseline; }
+.tut-body { line-height: 1.7; font-size: .95rem; min-height: 230px; }
+.tut-body ul { padding-left: 1.2rem; margin: .3rem 0; }
+.tut-body kbd { background: #2a222d; border: 1px solid var(--line); border-radius: 3px; padding: 0 .35em; font-family: monospace; }
+.tut-nav { justify-content: space-between; margin-top: 1rem; }
+.primary-sm { background: var(--accent); color: #1a0f08; border: none; font-weight: bold; }

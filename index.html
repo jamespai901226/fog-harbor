@@ -10,7 +10,10 @@
 <body>
   <header class="topbar">
     <h1>霧港撤離 <small>FOG HARBOR</small></h1>
-    <div id="topinfo"></div>
+    <div class="top-right">
+      <div id="topinfo"></div>
+      <button id="btn-tutorial" class="tut-btn">📖 教學</button>
+    </div>
   </header>
 
   <!-- 安全屋 -->
@@ -33,6 +36,8 @@
       <h2>出發</h2>
       <h3>職業</h3>
       <div id="sh-profs" class="profs"></div>
+      <h3>難度</h3>
+      <div id="sh-diff" class="diffs"></div>
       <h3>帶多少金幣進場</h3>
       <input id="sh-carry" type="number" min="0" step="10" value="0">
       <p class="muted">販賣機與黑市在場內只收金幣；死了也會掉。</p>
@@ -69,6 +74,7 @@
     <section class="side">
       <div class="panel" id="status"></div>
       <div class="panel" id="location"></div>
+      <div class="panel" id="people"></div>
       <div class="panel" id="actions">
         <div class="dpad">
           <button data-dir="N">北 ▲</button>
@@ -84,7 +90,7 @@
           <button data-act="search">搜刮 (F)</button>
           <button data-act="rest">休息 (R)</button>
           <button data-act="extract">撤離 (E)</button>
-          <button data-act="wait">原地觀察</button>
+          <button data-act="wait" id="btn-observe" title="這回合躲起來：比較不會被發現，也會看到相鄰格的人影">觀察（躲藏）</button>
           <button data-act="skill" id="btn-skill">技能</button>
           <button data-act="vehicle" id="btn-vehicle">上車</button>
         </div>
@@ -102,6 +108,17 @@
 
   <div id="toast" class="toast hidden"></div>
   <div id="modal" class="modal hidden"><div class="modal-box" id="modal-box"></div></div>
+  <div id="tutorial" class="modal hidden">
+    <div class="modal-box tut-box">
+      <div class="tut-head"><h2 id="tut-title"></h2><span id="tut-page" class="muted"></span></div>
+      <div id="tut-body" class="tut-body"></div>
+      <div class="row tut-nav">
+        <button id="tut-prev">◀ 上一頁</button>
+        <button id="tut-close" class="ghost">關閉</button>
+        <button id="tut-next" class="primary-sm">下一頁 ▶</button>
+      </div>
+    </div>
+  </div>
 
   <script src="js/config.js"></script>
   <script src="js/data.js"></script>

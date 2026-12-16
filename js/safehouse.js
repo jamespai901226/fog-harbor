@@ -30,7 +30,13 @@
   };
   const save = (p) => storage.setItem(PROFILE_KEY, JSON.stringify(p));
   const loadRaid = () => {
-    try { const raw = storage.getItem(RAID_KEY); return raw ? Game.load(JSON.parse(raw)) : null; } catch { return null; }
+    try {
+      const raw = storage.getItem(RAID_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (obj.version !== Game.VERSION) { storage.removeItem(RAID_KEY); return null; } // 舊版本的進行中場次
+      return Game.load(obj);
+    } catch { return null; }
   };
   const saveRaid = (g) => (g ? storage.setItem(RAID_KEY, JSON.stringify(g)) : storage.removeItem(RAID_KEY));
 
@@ -77,17 +83,19 @@
   }
 
   /** 驗證並扣掉出發成本，回傳新的一場遊戲。 */
-  function startRaid(p, { profession, gold = 0, insurance = "none", seed = null }) {
+  function startRaid(p, { profession, gold = 0, insurance = "none", difficulty = "normal", seed = null }) {
     const d = D();
     if (!d.professions[profession]) throw new ActionError("沒有這個職業。");
     if (!p.unlocked.includes(profession)) throw new ActionError(`${d.professions[profession].name}還沒解鎖。`);
     const ins = d.settings.insurance[insurance];
     if (!ins) throw new ActionError("沒有這個保險方案。");
+    if (!d.settings.difficulty[difficulty]) throw new ActionError("沒有這個難度。");
     if ((ins.requires_insurance_level || 1) > p.levels.insurance) throw new ActionError(`${ins.name}需要保險櫃台 Lv${ins.requires_insurance_level}。`);
     gold = Math.max(0, Math.floor(Number(gold) || 0));
     if (gold + ins.price > p.gold) throw new ActionError(`金幣不夠：帶 ${gold} 進場加保費 ${ins.price}，但金庫只有 ${p.gold}。`);
     p.gold -= gold + ins.price;
-    const g = Game.create({ profession, gold, insurance, seed,
+    p.lastDifficulty = difficulty;
+    const g = Game.create({ profession, gold, insurance, difficulty, seed,
       stashItems: p.stash.map((e) => [e.item_id, e.qty]), stashVehicles: [...p.stashVehicles] });
     p.stash = []; p.stashVehicles = [];
     return g;
@@ -110,13 +118,17 @@
           msgs.push(`金庫放不下 ${it.name} ×${over}，以 ${Math.round(ratio * 100)}% 價格變賣得 ${gold} 金幣。`);
         }
       }
+      if (r.bonusGold) {
+        p.gold += r.bonusGold;
+        msgs.push(`難度加成 ×${r.payout}：額外獲得 ${r.bonusGold} 金幣。`);
+      }
       msgs.push("武器、彈藥、防具、醫療用品與載具已失效。");
     } else {
       const pay = r.insurancePayout || 0;
       p.gold += pay;
       msgs.push("你在戰場上死亡，身上的東西全部掉了。" + (pay ? `保險理賠 ${pay} 金幣。` : ""));
     }
-    p.history.push({ outcome: r.outcome, turn: r.turn, value: r.totalValue || 0 });
+    p.history.push({ outcome: r.outcome, turn: r.turn, value: (r.totalValue || 0) + (r.bonusGold || 0), difficulty: r.difficulty });
     p.history = p.history.slice(-20);
     return msgs;
   }

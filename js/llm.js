@@ -56,7 +56,9 @@
       can_run: p.canRun, extraction_here: loc.extraction ? loc.extraction.name : null,
       skill: p.skill.used ? null : p.skill.name,
       available_directions: dirs,
-      inventory: p.inventory.map((i) => ({ id: i.id, name: i.name, qty: i.qty })),
+      inventory: p.inventory.map((i) => ({ id: i.id, name: i.name, qty: i.qty, ...(i.weapon && i.weapon.mag ? { loaded: i.weapon.loaded, mag: i.weapon.mag } : {}) })),
+      people: v.people.map((o) => ({ id: o.id, name: o.name, label: o.label })),
+      in_combat: v.combat ? { id: v.combat.id, name: v.combat.name } : null,
       ground: loc.ground.map((i) => ({ id: i.id, name: i.name, qty: i.qty })),
     };
   }
@@ -75,6 +77,23 @@
     if (a.type === "use" || a.type === "drop") {
       if (!has(p.inventory, a.item_id)) return { ok: false, reason: "你身上沒有那樣東西。" };
       return { ok: true, action: { type: a.type, item_id: a.item_id } };
+    }
+    if (a.type === "attack") {
+      const people = game.view().people;
+      if (game.player.combat) return { ok: true, action: { type: "attack" } };
+      const target = people.find((o) => o.id === a.target) || (people.length === 1 ? people[0] : null);
+      if (!target) return { ok: false, reason: people.length ? "不知道你要攻擊誰。" : "這裡沒有你看得到的人。" };
+      return { ok: true, action: { type: "attack", target: target.id } };
+    }
+    if (a.type === "flee") {
+      if (!game.player.combat) return { ok: false, reason: "你現在沒有在戰鬥。" };
+      return { ok: true, action: { type: "flee" } };
+    }
+    if (["load", "unload", "equip"].includes(a.type)) {
+      if (!has(p.inventory, a.item_id) || !root.FH.item(a.item_id).effects?.weapon) return { ok: false, reason: "你身上沒有那把武器。" };
+      const action = { type: a.type, item_id: a.item_id };
+      if (a.type === "load" && Number.isFinite(Number(a.qty)) && Number(a.qty) > 0) action.qty = Math.floor(Number(a.qty));
+      return { ok: true, action };
     }
     if (a.type === "pickup") {
       if (!has(game.cell(p.x, p.y).ground, a.item_id)) return { ok: false, reason: "地上沒有那樣東西。" };

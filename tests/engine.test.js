@@ -8,8 +8,10 @@ require("../js/safehouse.js");
 const { Game, ActionError, RNG, inv, zone, generateSquares, contains, safehouse: SH } = globalThis.FH;
 const D = globalThis.FH_DATA;
 
+// 測試用：不放 NPC、AI 倖存者與路邊載具，結果才固定
+const QUIET = { npcs: false, survivors: 0, worldVehicles: false };
 function newGame(profession = "police", seed = 42) {
-  const g = Game.create({ profession, seed });
+  const g = Game.create({ profession, seed, ...QUIET });
   g.player.x = 2; g.player.y = 2;
   g.player.inventory = [];
   return g;
@@ -34,13 +36,13 @@ test("金幣 100 枚一格", () => {
 
 test("穿著的背包不佔格並決定容量；拾荒者 +4 格", () => {
   const a = actor(["small_backpack", 1], ["laptop", 1]);
-  assert.equal(inv.capacity(a), 12);
+  assert.equal(inv.capacity(a), 16);
   assert.equal(inv.slotsUsed(a.inventory), 2);
-  assert.equal(inv.capacity({ inventory: [], profession: "scavenger" }), 10);
+  assert.equal(inv.capacity({ inventory: [], profession: "scavenger" }), 14);
 });
 
 test("maxFit 依格數計算；remove 數量不足不改動", () => {
-  assert.equal(inv.maxFit(actor(), "laptop", 5), 3);
+  assert.equal(inv.maxFit(actor(), "laptop", 8), 5); // 基本 10 格，筆電一台 2 格
   const s = [{ item_id: "bandage", qty: 2 }];
   assert.equal(inv.remove(s, "bandage", 3), false);
   assert.equal(s[0].qty, 2);
@@ -108,9 +110,9 @@ test("每格搜 3 次、廢墟 1 次", () => {
 test("拾取與丟棄不佔回合，放不下的留在地上", () => {
   const g = newGame();
   const c = place(g, "中央車站");
-  c.ground = [{ item_id: "laptop", qty: 4 }];
+  c.ground = [{ item_id: "laptop", qty: 6 }];
   g.pickup("laptop");
-  assert.equal(inv.count(g.player.inventory, "laptop"), 3);
+  assert.equal(inv.count(g.player.inventory, "laptop"), 5);
   assert.equal(inv.count(c.ground, "laptop"), 1);
   g.drop("laptop", 1);
   assert.equal(inv.count(c.ground, "laptop"), 2);
@@ -196,14 +198,14 @@ test("第 34 回合沒撤離就死亡", () => {
 });
 
 test("死亡時保險理賠", () => {
-  const g = Game.create({ profession: "police", gold: 1000, insurance: "basic", seed: 1 });
+  const g = Game.create({ profession: "police", gold: 1000, insurance: "basic", seed: 1, ...QUIET });
   g.abandon();
   assert.equal(g.result.insurancePayout, 300);
 });
 
 // ---------------------------------------------------------------- 載具與職業
 function courierAt(x, y) {
-  const g = Game.create({ profession: "courier", seed: 3 });
+  const g = Game.create({ profession: "courier", seed: 3, ...QUIET });
   g.player.x = x; g.player.y = y; g.player.inventory = [];
   for (const v of Object.values(g.vehicles)) { v.x = x; v.y = y; }
   g.act({ type: "enter_vehicle" });
@@ -226,7 +228,7 @@ test("車子進不了公園；下車時超重的東西留在地上", () => {
 });
 
 test("拾荒者直覺：看相鄰 8 格，不佔回合，只能用一次", () => {
-  const g = Game.create({ profession: "scavenger", seed: 5 });
+  const g = Game.create({ profession: "scavenger", seed: 5, ...QUIET });
   g.player.x = 3; g.player.y = 3;
   g.act({ type: "skill" });
   assert.equal(Object.keys(g.intuition).length, 8);
@@ -234,22 +236,32 @@ test("拾荒者直覺：看相鄰 8 格，不佔回合，只能用一次", () =>
   assert.throws(() => g.act({ type: "skill" }), ActionError);
 });
 
-test("AI 倖存者跑完整場不出錯", () => {
-  for (let seed = 0; seed < 30; seed++) {
+test("完整一場（含 NPC、戰鬥、載具）跑完不出錯，倖存者之間會有人死亡", () => {
+  let deaths = 0;
+  for (let seed = 0; seed < 40; seed++) {
     const g = Game.create({ profession: "scavenger", seed });
     const last = g.squares[3];
-    g.player.x = last.x0; g.player.y = last.y0; g.player.hp = 1e5;
-    while (!g.over) g.act({ type: "rest" });
+    g.player.x = last.x0; g.player.y = last.y0; g.player.hp = 1e6;
+    let guard = 0;
+    while (!g.over && guard++ < 300) {
+      try { g.act({ type: g.player.combat ? "attack" : "rest" }); }
+      catch (e) { if (!(e instanceof ActionError)) throw e; g.act({ type: "wait" }); }
+    }
+    assert.ok(g.over);
     const c = g.view().counts;
-    assert.equal(c.alive + c.extracted + c.dead, 8);
+    assert.equal(c.alive + c.extracted + c.dead, 8); // 只算玩家＋7 名倖存者，不含 NPC
+    deaths += Object.values(g.actors).filter((a) => a.kind === "survivor" && a.status === "dead").length;
   }
+  assert.ok(deaths / 40 >= 1.5, `平均每場死亡太少：${deaths / 40}`);
 });
 
 test("存檔後讀回可以接著玩，亂數也接得上", () => {
   const a = Game.create({ profession: "scavenger", seed: 9 });
+  for (let i = 0; i < 5; i++) { try { a.act({ type: a.player.combat ? "attack" : "rest" }); } catch { /* 戰鬥中 */ } }
   a.act({ type: "search" });
   const b = Game.load(JSON.parse(JSON.stringify(a)));
-  a.act({ type: "rest" }); b.act({ type: "rest" });
+  const next = { type: a.player.combat ? "attack" : "rest" };
+  a.act(next); b.act(next);
   assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)));
 });
 
@@ -282,7 +294,7 @@ test("存檔寫入與讀取", () => {
   p.gold = 1234;
   SH.save(p);
   assert.equal(SH.load().gold, 1234);
-  const g = Game.create({ profession: "police", seed: 2 });
+  const g = Game.create({ profession: "police", seed: 2, ...QUIET });
   SH.saveRaid(g);
   assert.equal(SH.loadRaid().turn, 1);
   SH.saveRaid(null);

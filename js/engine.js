@@ -188,46 +188,68 @@
   const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
   const DIR_NAMES = { N: "北", S: "南", E: "東", W: "西" };
   const key = (x, y) => `${x},${y}`;
+  const C = () => D().settings.combat;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  // 8 方位，用來描述聲音和人影從哪裡來
+  function compass(dx, dy) {
+    const ns = dy < 0 ? "北" : dy > 0 ? "南" : "", ew = dx > 0 ? "東" : dx < 0 ? "西" : "";
+    return ew && ns ? ew + ns : ns || ew; // 東北、西南……
+  }
+
+  // 戰鬥中允許的動作（移動會被當成逃跑）
+  const COMBAT_ACTIONS = ["attack", "flee", "use", "load", "unload", "equip", "wait"];
 
   class Game {
-    static create({ profession, gold = 0, insurance = "none", stashItems = [], stashVehicles = [], seed = null }) {
+    static create({ profession, gold = 0, insurance = "none", difficulty = "normal", stashItems = [], stashVehicles = [],
+      seed = null, npcs = true, survivors = null, worldVehicles = true }) {
       const d = D(), g = new Game();
       g.id = Math.random().toString(36).slice(2, 10);
+      g.version = Game.VERSION;
       g.rng = new RNG(seed);
       g.turn = 1;
       g.endTurn = d.zone.end_turn;
       g.width = d.map.width; g.height = d.map.height;
       g.insurance = insurance;
+      g.difficulty = d.settings.difficulty[difficulty] ? difficulty : "normal";
       g.over = false; g.result = null;
       g.log = []; g.intuition = {};
       g.actors = {}; g.vehicles = {}; g.cells = {};
+      g.seen = {};        // 玩家目前看得到的同格人物 id
+      g.ambushable = {};  // 玩家發現了、對方還沒發現玩家的人物 id → 回合
+      g.met = {};         // 已經打過照面的人物（避免每回合重複對峙台詞）
 
       for (let y = 0; y < g.height; y++) for (let x = 0; x < g.width; x++) {
         const name = d.map.cells[y][x], type = d.map.location_types[name];
         const draws = Array.from({ length: d.map.types[type].search_limit }, () => drawSearch(g.rng, type));
         g.cells[key(x, y)] = { x, y, name, type, draws, searched: 0, ground: [], corpses: [] };
       }
-      const candidates = Object.values(g.cells).filter((c) => c.type !== "ruin");
-      const f = g.rng.choice(candidates);
+      const f = g.rng.choice(Object.values(g.cells).filter((c) => c.type !== "ruin"));
       g.final = [f.x, f.y];
       g.squares = generateSquares(g.rng, g.width, d.zone.phases.map((p) => p.size), g.final);
 
       const [px, py] = g.randomCell();
-      const p = g.newActor("player", "你", px, py, { isPlayer: true, profession });
+      const p = g.newActor("player", "你", px, py, { isPlayer: true, profession, kind: "player" });
       const kit = d.professions[profession].kit;
       for (const [id, qty] of [...(kit.items || []), ...stashItems]) inv.add(p.inventory, id, qty);
       inv.add(p.inventory, "gold", gold);
       for (const t of stashVehicles) g.spawnVehicle(t, px, py, 1);
       for (const kv of kit.vehicles || []) g.spawnVehicle(kv.type, px, py, kv.fuel_ratio ?? 1);
 
-      d.settings.survivors.slice(0, d.settings.survivor_count).forEach((s, i) => {
+      const count = survivors ?? d.settings.survivor_count;
+      d.settings.survivors.slice(0, count).forEach((s, i) => {
         const [bx, by] = g.randomCell();
-        const b = g.newActor(`bot${i}`, s.name, bx, by, { personality: s.personality, leaveTurn: g.rng.int(14, 30) });
+        const b = g.newActor(`bot${i}`, s.name, bx, by, { kind: "survivor", personality: s.personality, leaveTurn: g.rng.int(14, 30) });
         inv.add(b.inventory, "gold", g.rng.int(20, 200));
         inv.add(b.inventory, "bandage", g.rng.int(0, 2));
+        for (const [id, qty] of d.settings.personalities[s.personality].loadout || []) inv.add(b.inventory, id, qty);
+        g.autoLoad(b);
       });
+      if (npcs) g.spawnNpcs();
+      if (worldVehicles) g.spawnWorldVehicles();
 
       g.say("火山爆發了！你在霧港市醒來，只有成功撤離，身上的財物才帶得回安全屋。", "system");
+      g.say(`難度：${d.settings.difficulty[g.difficulty].name}（撤離時財物價值 ×${d.settings.difficulty[g.difficulty].payout}）。`, "system");
       g.lastPos = [px, py];
       g.refreshLocation();
       g.say(g.locationText);
@@ -240,13 +262,49 @@
       return g;
     }
 
+    spawnNpcs() {
+      const d = D(), diff = d.settings.difficulty[this.difficulty];
+      let n = 0;
+      for (const def of d.npcs) {
+        const cells = Object.values(this.cells).filter((c) =>
+          def.where.includes("*") || def.where.includes(c.type) || def.where.includes(c.name));
+        if (!cells.length) continue;
+        const groups = def.fixed_count ? def.count : Math.max(1, Math.round(def.count * diff.npc_count));
+        for (let gi = 0; gi < groups; gi++) {
+          const c = this.rng.choice(cells);
+          for (let k = 0; k < (def.group || 1); k++) {
+            const a = this.newActor(`npc${n++}`, def.name, c.x, c.y, { kind: "npc", npcType: def.id, maxHp: def.hp });
+            for (const [id, qty] of def.items) inv.add(a.inventory, id, qty);
+            for (const [id, q, chance] of def.loot) {
+              if (this.rng.random() < chance) inv.add(a.inventory, id, Array.isArray(q) ? this.rng.int(q[0], q[1]) : q);
+            }
+            Object.assign(a.loaded, def.loaded || {});
+          }
+        }
+      }
+    }
+
+    spawnWorldVehicles() {
+      const d = D(), [lo, hi] = d.vehicles.spawn_fuel || [0.3, 0.8];
+      for (const sp of d.vehicles.spawns || []) {
+        const cells = Object.values(this.cells).filter((c) => sp.where.includes(c.type));
+        for (let i = 0; i < sp.count && cells.length; i++) {
+          const c = this.rng.choice(cells);
+          this.spawnVehicle(sp.type, c.x, c.y, lo + this.rng.random() * (hi - lo));
+        }
+      }
+    }
+
     // ------------------------------------------------ 工具
     newActor(id, name, x, y, opt = {}) {
       const s = D().settings.player;
-      const a = { id, name, x, y, hp: s.hp, stamina: s.stamina, inventory: [], isPlayer: !!opt.isPlayer,
+      const a = { id, name, x, y, hp: opt.maxHp || s.hp, maxHp: opt.maxHp || s.hp, stamina: s.stamina, inventory: [],
+        isPlayer: !!opt.isPlayer, kind: opt.kind || "survivor", npcType: opt.npcType || null,
         profession: opt.profession || null, personality: opt.personality || null, status: "alive",
         vehicleId: null, extractPoint: null, extractProgress: 0, skillUsed: false, oxygenTurns: 0,
-        leaveTurn: opt.leaveTurn ?? 99, deathCause: null };
+        leaveTurn: opt.leaveTurn ?? 99, deathCause: null,
+        loaded: {}, wear: {}, weapon: null, bleeding: false, hidden: false, observing: false,
+        combat: null, noise: null, heard: null };
       this.actors[id] = a;
       return a;
     }
@@ -256,6 +314,16 @@
     inBounds(x, y) { return x >= 0 && x < this.width && y >= 0 && y < this.height; }
     say(text, kind = "info") { this.log.push({ turn: this.turn, text, kind }); }
     fmt(stacks) { return stacks.map((s) => item(s.item_id).name + (s.qty > 1 ? ` ×${s.qty}` : "")).join("、"); }
+    nm(a) { return a.isPlayer ? "你" : a.name; }
+    npcDef(a) { return a.kind === "npc" ? D().npcs.find((n) => n.id === a.npcType) : null; }
+    label(a) {
+      if (a.kind === "npc") return `${this.npcDef(a).grade} 級`;
+      return D().settings.personalities[a.personality]?.label || "";
+    }
+    sameCell(a, b) { return a.x === b.x && a.y === b.y; }
+    others(a) {
+      return Object.values(this.actors).filter((o) => o !== a && o.status === "alive" && this.sameCell(o, a));
+    }
     refreshLocation() {
       const c = this.cell(this.player.x, this.player.y);
       this.locationText = TemplateNarrator.describeLocation(this.rng, c.name, c.type, this.turn);
@@ -267,8 +335,11 @@
         fuel: cfg.fuel_max == null ? null : Math.round(cfg.fuel_max * fuelRatio * 10) / 10 };
       return this.vehicles[id];
     }
-    weightLimit(a) {
-      return a.vehicleId ? D().vehicles.vehicles[this.vehicles[a.vehicleId].type].weight_limit : D().vehicles.on_foot.weight_limit;
+    vcfg(a) { return a.vehicleId ? D().vehicles.vehicles[this.vehicles[a.vehicleId].type] : null; }
+    weightLimit(a) { return a.vehicleId ? this.vcfg(a).weight_limit : D().vehicles.on_foot.weight_limit; }
+    moveSteps(a) {
+      if (a.vehicleId) return this.vcfg(a).steps;
+      return inv.weight(a.inventory) <= D().vehicles.on_foot.run.max_weight && a.stamina > 0 ? 2 : 1;
     }
     covered(x, y) { return zone.covered(this.squares, this.turn, x, y); }
     extractionAt(x, y) {
@@ -290,13 +361,77 @@
       }
     }
 
+    // ------------------------------------------------ 武器與防具
+    /** 這個角色能用的攻擊方式（拳頭、天生武器、近戰、上膛的槍、沒子彈當鈍器的槍）。 */
+    weaponOptions(a) {
+      const opts = [{ id: null, ...C().fist, shots: 1 }];
+      const def = this.npcDef(a);
+      if (def && def.natural) opts.push({ id: null, natural: true, shots: 1, ...def.natural });
+      for (const s of a.inventory) {
+        const it = item(s.item_id), w = it.effects && it.effects.weapon;
+        if (!w) continue;
+        if (w.ammo) {
+          const loaded = a.loaded[s.item_id] || 0;
+          if (loaded > 0) opts.push({ id: s.item_id, name: it.name, gun: true, ...w, shots: w.shots || 1, loaded });
+          const lo = Math.max(3, Math.round(it.weight * 2)), hi = Math.max(lo + 2, Math.round(it.weight * 3));
+          opts.push({ id: s.item_id, name: `${it.name}（槍托）`, dmg: [lo, hi], hit: w.hit + C().bash_hit, shots: 1, bash: true });
+        } else {
+          opts.push({ id: s.item_id, name: it.name, ...w, shots: 1 });
+        }
+      }
+      return opts;
+    }
+    expected(w) { return ((w.dmg[0] + w.dmg[1]) / 2) * w.hit * (w.gun ? Math.min(w.shots, w.loaded) : w.shots); }
+    /** 目前持用的武器：玩家選過就用選的（沒子彈的槍改用槍托），否則自動挑最強的。 */
+    weaponFor(a) {
+      const opts = this.weaponOptions(a);
+      if (a.weapon && inv.count(a.inventory, a.weapon)) {
+        const mine = opts.filter((o) => o.id === a.weapon);
+        return mine.find((o) => o.gun) || mine[0];
+      }
+      return opts.reduce((best, o) => (this.expected(o) > this.expected(best) ? o : best));
+    }
+    bestWorn(a, key) {
+      let best = null;
+      for (const s of a.inventory) {
+        const e = item(s.item_id).effects || {};
+        if (!(key in e)) continue;
+        const score = key === "block" ? (a.wear[s.item_id] ?? e.block) : e[key];
+        if (!best || (key === "headshot" ? score < best.score : score > best.score)) best = { id: s.item_id, score, e };
+      }
+      return best;
+    }
+    breakItem(a, id, msg) {
+      inv.remove(a.inventory, id, 1);
+      delete a.wear[id];
+      if (a.isPlayer || this.sameCell(a, this.player)) this.say(msg, "combat");
+    }
+
+    autoLoad(a) {
+      for (const s of a.inventory) {
+        const w = item(s.item_id).effects?.weapon;
+        if (!w || !w.ammo) continue;
+        const space = w.mag - (a.loaded[s.item_id] || 0), n = Math.min(space, inv.count(a.inventory, w.ammo));
+        if (n > 0) { inv.remove(a.inventory, w.ammo, n); a.loaded[s.item_id] = (a.loaded[s.item_id] || 0) + n; }
+      }
+    }
+
     // ------------------------------------------------ 對外介面
-    /** 玩家送出一個行動（之後 LLM 行動解析輸出的也是這個格式）。不合法時丟 ActionError，回合不前進。 */
+    /** 玩家送出一個行動（LLM 行動解析輸出的也是這個格式）。不合法時丟 ActionError，回合不前進。 */
     act(action) {
       if (this.over) throw new ActionError("這場遊戲已經結束了。");
-      const p = this.player, type = action.type;
+      const p = this.player;
+      let type = action.type;
+      if (p.combat && type === "move") type = "flee";
+
+      // 不佔回合的動作
       if (type === "use" && action.item_id && effects(action.item_id).free) return this.useItem(p, action.item_id);
       if (type === "skill") return this.useSkill(p);
+      if (type === "equip") return this.equip(p, action.item_id);
+      if (!p.combat && type === "load") return this.load(p, action.item_id, action.qty);
+      if (!p.combat && type === "unload") return this.unload(p, action.item_id);
+
+      if (p.combat && !COMBAT_ACTIONS.includes(type)) throw new ActionError("戰鬥中只能攻擊、逃跑、使用物品或裝填。");
       const handlers = {
         move: () => this.move(p, action.direction, action.mode || "walk", action.steps),
         search: () => this.search(p),
@@ -305,16 +440,23 @@
         extract: () => this.extract(p),
         enter_vehicle: () => this.enterVehicle(p, action.vehicle_id),
         exit_vehicle: () => this.exitVehicle(p),
-        wait: () => this.say("你屏住呼吸，原地觀察四周。"),
+        wait: () => (p.combat ? this.say("你壓低身子，等待對方的破綻。", "combat") : this.observe(p)),
+        attack: () => this.playerAttack(p, action.target),
+        flee: () => this.flee(p),
+        load: () => this.load(p, action.item_id, action.qty),
+        unload: () => this.unload(p, action.item_id),
       };
       if (!handlers[type]) throw new ActionError(`不認得的行動：${type}`);
       if (type !== "extract") { p.extractPoint = null; p.extractProgress = 0; }
+      for (const a of Object.values(this.actors)) a.noise = null;
+      p.hidden = false; p.observing = false;
       handlers[type](); // 驗證失敗會在改動狀態前丟出
       this.finishTurn();
     }
 
     pickup(id, qty = null) {
       const p = this.player, c = this.cell(p.x, p.y);
+      if (p.combat) throw new ActionError("戰鬥中沒空撿東西。");
       const have = inv.count(c.ground, id);
       if (!have) throw new ActionError("地上沒有這個東西。");
       const want = qty == null ? have : Math.min(qty, have);
@@ -329,25 +471,68 @@
       const p = this.player, have = inv.count(p.inventory, id);
       if (!have) throw new ActionError("你身上沒有這個東西。");
       const n = qty == null ? have : Math.min(qty, have);
+      const c = this.cell(p.x, p.y);
       inv.remove(p.inventory, id, n);
-      inv.add(this.cell(p.x, p.y).ground, id, n);
+      inv.add(c.ground, id, n);
+      if (!inv.count(p.inventory, id)) this.dropLoaded(p, id, c);
       this.say(`丟下 ${item(id).name} ×${n}`);
+    }
+
+    /** 槍離開背包時，彈匣裡的子彈一起掉在地上。 */
+    dropLoaded(a, id, c) {
+      const n = a.loaded[id];
+      if (!n) return;
+      inv.add(c.ground, item(id).effects.weapon.ammo, n);
+      delete a.loaded[id];
+      if (a.weapon === id) a.weapon = null;
     }
 
     abandon() { if (!this.over) this.kill(this.player, "放棄任務，被留在霧港"); }
 
-    // ------------------------------------------------ 行動
+    // ------------------------------------------------ 裝填（不在戰鬥中時不佔回合）
+    gunInfo(a, id) {
+      if (!id || !inv.count(a.inventory, id)) throw new ActionError("你身上沒有這把槍。");
+      const w = item(id).effects?.weapon;
+      if (!w || !w.ammo) throw new ActionError(`${item(id).name}不用裝子彈。`);
+      return w;
+    }
+    load(a, id, qty) {
+      const w = this.gunInfo(a, id);
+      const loaded = a.loaded[id] || 0, have = inv.count(a.inventory, w.ammo);
+      if (loaded >= w.mag) throw new ActionError(`${item(id).name}已經裝滿了（${loaded}/${w.mag}）。`);
+      if (!have) throw new ActionError(`沒有${item(w.ammo).name}。`);
+      const n = Math.min(w.mag - loaded, have, qty == null ? Infinity : Math.max(1, Math.floor(qty)));
+      inv.remove(a.inventory, w.ammo, n);
+      a.loaded[id] = loaded + n;
+      if (a.isPlayer) this.say(`把 ${n} 發${item(w.ammo).name}裝進${item(id).name}（${a.loaded[id]}/${w.mag}）。`);
+    }
+    unload(a, id) {
+      const w = this.gunInfo(a, id), n = a.loaded[id] || 0;
+      if (!n) throw new ActionError(`${item(id).name}裡沒有子彈。`);
+      if (!inv.fits(a, w.ammo, n)) throw new ActionError("背包格數不夠放退出來的子彈。");
+      delete a.loaded[id];
+      inv.add(a.inventory, w.ammo, n);
+      if (a.isPlayer) this.say(`從${item(id).name}退出 ${n} 發子彈。`);
+    }
+    equip(a, id) {
+      if (!id) { a.weapon = null; this.say("改成自動選擇武器。"); return; }
+      if (!inv.count(a.inventory, id) || !item(id).effects?.weapon) throw new ActionError("這不是你身上的武器。");
+      a.weapon = id;
+      this.say(`你改拿${item(id).name}。`);
+    }
+
+    // ------------------------------------------------ 一般行動
     move(a, dir, mode, steps) {
       if (!DIRS[dir]) throw new ActionError("請選擇方向（北／南／東／西）。");
       const [dx, dy] = DIRS[dir], d = D(), foot = d.vehicles.on_foot;
       const weight = inv.weight(a.inventory);
       const v = a.vehicleId ? this.vehicles[a.vehicleId] : null;
-      let maxSteps, label, fuelCost = 0;
+      let maxSteps, label, fuelCost = 0, cfg = null;
       if (v) {
-        const cfg = d.vehicles.vehicles[v.type];
+        cfg = d.vehicles.vehicles[v.type];
         const passive = a.profession ? d.professions[a.profession].passive : {};
         maxSteps = cfg.steps + (passive.vehicle_steps_bonus || 0);
-        if (weight > cfg.weight_limit) throw new ActionError(`太重了（${weight}kg／上限 ${cfg.weight_limit}kg），${cfg.name}騎不動。`);
+        if (weight > cfg.weight_limit) throw new ActionError(`太重了（${weight}kg／上限 ${cfg.weight_limit}kg），${cfg.name}載不動。`);
         fuelCost = cfg.fuel_per_turn * (passive.fuel_multiplier ?? 1);
         if (v.fuel != null && v.fuel < fuelCost) throw new ActionError(`${cfg.name}沒油了。`);
         label = cfg.name;
@@ -371,12 +556,13 @@
         const blocked = v && this.inBounds(a.x + dx, a.y + dy);
         throw new ActionError(blocked ? "車子進不去那裡。" : "那邊沒有路了。");
       }
-      // 驗證完畢，開始改動狀態
       if (v) {
         if (v.fuel != null) v.fuel = Math.round((v.fuel - fuelCost) * 10) / 10;
         v.x = x; v.y = y;
+        if (cfg.noise) a.noise = { level: cfg.noise, label: "引擎聲" };
       } else {
         a.stamina = Math.max(0, a.stamina - foot[mode === "run" ? "run" : "walk"].stamina);
+        if (mode === "run") a.noise = { level: foot.run.noise, label: "急促的腳步聲" };
       }
       a.x = x; a.y = y;
       if (a.isPlayer) this.say(`${label}往${DIR_NAMES[dir]} ${moved} 格，抵達${this.cell(x, y).name}。`);
@@ -396,10 +582,13 @@
         delete this.intuition[key(a.x, a.y)];
       } else {
         for (const s of found) {
-          const n = inv.maxFit(a, s.item_id, s.qty);
+          // AI 只撿得動的量：格數放得下、而且不超過徒步負重上限
+          const room = this.weightLimit(a) - inv.weight(a.inventory), w = item(s.item_id).weight;
+          const n = Math.min(inv.maxFit(a, s.item_id, s.qty), w > 0 ? Math.max(0, Math.floor(room / w)) : s.qty);
           inv.add(a.inventory, s.item_id, n);
           inv.add(c.ground, s.item_id, s.qty - n);
         }
+        this.autoLoad(a);
       }
     }
 
@@ -408,9 +597,29 @@
       if (a.isPlayer) this.say(`你靠著牆喘口氣，體力恢復到 ${a.stamina}。`);
     }
 
+    /** 觀察：這回合躲在暗處（較難被發現、較容易發現別人），並回報相鄰格的人影。 */
+    observe(a) {
+      a.hidden = true; a.observing = true;
+      const seen = {};
+      for (const o of Object.values(this.actors)) {
+        if (o === a || o.status !== "alive") continue;
+        const dx = o.x - a.x, dy = o.y - a.y;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== 1 || this.rng.random() > C().observe_reveal) continue;
+        const k = key(o.x, o.y);
+        (seen[k] = seen[k] || { dx, dy, names: [] }).names.push(o.kind === "npc" ? o.name : "人影");
+      }
+      const parts = Object.values(seen).map(({ dx, dy, names }) => {
+        const counts = {};
+        names.forEach((n) => (counts[n] = (counts[n] || 0) + 1));
+        const what = Object.entries(counts).map(([n, k]) => (n === "人影" ? `${k} 個人影` : k > 1 ? `${n} ×${k}` : n)).join("、");
+        return `${compass(dx, dy)}邊的${this.cell(a.x + dx, a.y + dy).name}有${what}`;
+      });
+      this.say(parts.length ? `你躲在暗處觀察四周：${parts.join("；")}。` : "你躲在暗處觀察四周，沒看到任何動靜。", "sound");
+    }
+
     useItem(a, id) {
       if (!id || !inv.count(a.inventory, id)) throw new ActionError("你身上沒有這個東西。");
-      const it = item(id), eff = it.effects || {}, s = D().settings.player;
+      const it = item(id), eff = it.effects || {}, maxSt = D().settings.player.stamina;
       if ("fuel" in eff) {
         const v = this.vehicleForFuel(a);
         if (!v) throw new ActionError("附近沒有需要加油的載具。");
@@ -420,13 +629,15 @@
         this.say(`替${cfg.name}加油，油量 ${v.fuel}／${cfg.fuel_max}。`);
         return;
       }
-      if (!("heal" in eff || "stamina" in eff || "oxygen_turns" in eff)) throw new ActionError(`${it.name}現在不能使用。`);
+      if (!("heal" in eff || "stamina" in eff || "oxygen_turns" in eff || eff.stop_bleed)) throw new ActionError(`${it.name}現在不能使用。`);
       inv.remove(a.inventory, id, 1);
       const parts = [];
-      if ("heal" in eff) { a.hp = Math.min(s.hp, a.hp + eff.heal); parts.push(`HP ${a.hp}`); }
-      if ("stamina" in eff) { a.stamina = Math.min(s.stamina, a.stamina + eff.stamina); parts.push(`體力 ${a.stamina}`); }
+      if ("heal" in eff) { a.hp = Math.min(a.maxHp, a.hp + eff.heal); parts.push(`HP ${a.hp}`); }
+      if (eff.stop_bleed && a.bleeding) { a.bleeding = false; parts.push("止血了"); }
+      if ("stamina" in eff) { a.stamina = Math.min(maxSt, a.stamina + eff.stamina); parts.push(`體力 ${a.stamina}`); }
       if ("oxygen_turns" in eff) { a.oxygenTurns = eff.oxygen_turns; parts.push(`${eff.oxygen_turns} 回合內火山灰傷害減半`); }
       if (a.isPlayer) this.say(`使用${it.name}：${parts.join("、")}。`);
+      else if (this.sameCell(a, this.player)) this.say(`${a.name}用了${it.name}。`, "combat");
     }
 
     vehicleForFuel(a) {
@@ -474,7 +685,8 @@
       if (vehicleId) here = here.filter((v) => v.id === vehicleId);
       if (!here.length) throw new ActionError("這裡沒有可以用的載具。");
       here[0].driverId = a.id; a.vehicleId = here[0].id;
-      this.say(`你跨上${D().vehicles.vehicles[here[0].type].name}。`);
+      const cfg = D().vehicles.vehicles[here[0].type];
+      this.say(`你坐上${cfg.name}` + (here[0].fuel != null ? `（油量 ${here[0].fuel}/${cfg.fuel_max}）。` : "。"));
     }
 
     exitVehicle(a) {
@@ -482,13 +694,13 @@
       const v = this.vehicles[a.vehicleId];
       v.driverId = null; a.vehicleId = null;
       const limit = D().vehicles.on_foot.weight_limit, c = this.cell(a.x, a.y), dropped = [];
-      // 下車超重：從背包最後面的東西開始丟，直到回到徒步上限
       for (const s of [...a.inventory].reverse()) {
         const w = inv.weight(a.inventory);
         if (w <= limit) break;
         const n = Math.min(s.qty, Math.max(1, Math.ceil((w - limit) / item(s.item_id).weight)));
         inv.remove(a.inventory, s.item_id, n);
         inv.add(c.ground, s.item_id, n);
+        if (!inv.count(a.inventory, s.item_id)) this.dropLoaded(a, s.item_id, c);
         dropped.push({ item_id: s.item_id, qty: n });
       }
       let msg = `你把${D().vehicles.vehicles[v.type].name}停在${c.name}。`;
@@ -499,7 +711,7 @@
     useSkill(a) {
       const skill = D().professions[a.profession].skill;
       if (a.skillUsed) throw new ActionError(`「${skill.name}」這場已經用過了。`);
-      if (skill.id !== "intuition") throw new ActionError(`「${skill.name}」會在第三階段（戰鬥與互動）實作。`);
+      if (skill.id !== "intuition") throw new ActionError(`「${skill.name}」之後的版本才會開放。`);
       a.skillUsed = true;
       const lines = [];
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -513,7 +725,219 @@
       this.say("【直覺】" + lines.join("；"), "loot");
     }
 
-    // ------------------------------------------------ AI 倖存者（規則版；第二階段換成 LLM 大腦）
+    // ------------------------------------------------ 遭遇判定（回合結束時同格才觸發）
+    detects(a, b) {
+      const c = C(), cellType = D().map.types[this.cell(b.x, b.y).type];
+      const scout = (a.observing ? c.observe_scout : 0) + (this.npcDef(a)?.scout || 0);
+      const stealth = (b.hidden ? c.hide_stealth : 0) + (cellType.hide_bonus || 0) + (b.vehicleId ? c.vehicle_stealth : 0);
+      return this.rng.random() < clamp(c.base_detect + scout - stealth, 0.05, 0.95);
+    }
+    fireChance(a) {
+      const agg = D().settings.difficulty[this.difficulty].aggression;
+      if (a.kind === "npc") return clamp(this.npcDef(a).aggression * agg, 0, 1);
+      return clamp(D().settings.personalities[a.personality].fire_chance * agg, 0, 1);
+    }
+
+    encounters() {
+      const groups = {};
+      for (const a of Object.values(this.actors)) if (a.status === "alive") (groups[key(a.x, a.y)] = groups[key(a.x, a.y)] || []).push(a);
+      const p = this.player;
+      // 玩家看得到的人：還在同一格才保留
+      for (const id of Object.keys(this.seen)) {
+        const o = this.actors[id];
+        if (!o || o.status !== "alive" || !this.sameCell(o, p)) delete this.seen[id];
+      }
+      for (const list of Object.values(groups)) {
+        for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+          const a = list[i], b = list[j];
+          if (this.over) return;
+          if (a.status !== "alive" || b.status !== "alive") continue;
+          if (a.combat || b.combat) continue;
+          if (a.kind === "npc" && b.kind === "npc") continue;
+          const ab = this.detects(a, b), ba = this.detects(b, a);
+          if (a.isPlayer || b.isPlayer) { this.playerEncounter(a.isPlayer ? b : a, a.isPlayer ? ab : ba, a.isPlayer ? ba : ab); continue; }
+          // AI 之間：同一對人只在第一次碰面時決定要不要開打
+          const pair = [a.id, b.id].sort().join("|");
+          if (!(ab || ba) || this.met[pair]) continue;
+          this.met[pair] = true;
+          if (this.rng.random() < Math.max(ab ? this.fireChance(a) : 0, ba ? this.fireChance(b) : 0)) {
+            const striker = ab && (!ba || this.fireChance(a) >= this.fireChance(b)) ? a : b;
+            this.startCombat(striker, striker === a ? b : a, !(ab && ba));
+          }
+        }
+      }
+    }
+
+    playerEncounter(o, pSees, oSees) {
+      const p = this.player, first = !this.met[o.id];
+      if (pSees || oSees) this.met[o.id] = true;
+      if (pSees) this.seen[o.id] = true;
+      const who = `${o.name}（${this.label(o)}）`;
+      if (pSees && oSees) {
+        if (first) this.say(`你和${who}四目相對。${this.standoffLine(o)}`, "combat");
+        if (this.rng.random() < this.fireChance(o)) {
+          this.say(`${o.name}舉起武器衝了過來！`, "danger");
+          this.startCombat(o, p, false);
+        }
+      } else if (oSees) {
+        if (this.rng.random() < this.fireChance(o)) {
+          this.seen[o.id] = true;
+          this.say(`有人從暗處偷襲你！是${who}。`, "danger");
+          this.startCombat(o, p, true);
+        }
+      } else if (pSees) {
+        this.ambushable[o.id] = this.turn + 1;
+        if (first || !this.ambushable[o.id]) this.say(`你發現了${who}，對方還沒注意到你。（可以偷襲）`, "combat");
+      } else if (this.rng.random() < 0.5) {
+        this.say(this.rng.choice(["地上有新鮮的腳印，附近好像有人。", "牆角有還在冒煙的菸蒂。", "你聽到附近有什麼東西被踢倒的聲音。"]), "sound");
+      }
+    }
+
+    standoffLine(o) {
+      if (o.kind === "npc") {
+        return { wanderer: "對方喃喃自語，手裡握著鐵管。", punk: "「喂，把值錢的東西交出來！」", dogs: "野狗壓低身子，發出低吼。",
+          thug: "對方的手慢慢摸向腰間的槍。", soldier: "「站住！這裡是軍事管制區！」", boss: "「沒有通行證的人，一個都別想上頂樓。」" }[o.npcType] || "";
+      }
+      return { raider: "對方冷冷地打量你的背包。", traitor: "「嘿，要不要一起行動？人多比較安全。」",
+        merchant: "「別開槍，我只是路過。」", rat: "對方嚇了一跳，往後退了幾步。" }[o.personality] || "";
+    }
+
+    // ------------------------------------------------ 戰鬥
+    startCombat(striker, target, ambush) {
+      striker.combat = target.id; target.combat = striker.id;
+      striker.hidden = false; target.hidden = false;
+      if (target.isPlayer || striker.isPlayer) this.seen[(striker.isPlayer ? target : striker).id] = true;
+      this.attack(striker, target, { ambush });
+    }
+    endCombat(a) {
+      const o = a.combat && this.actors[a.combat];
+      if (o && o.combat === a.id) o.combat = null;
+      a.combat = null;
+    }
+
+    playerAttack(p, targetId) {
+      let o = p.combat ? this.actors[p.combat] : targetId ? this.actors[targetId] : null;
+      if (!o && !p.combat) {
+        const visible = Object.keys(this.seen).map((id) => this.actors[id]).filter((x) => x && x.status === "alive" && this.sameCell(x, p));
+        if (visible.length === 1) o = visible[0];
+      }
+      if (!o || o.status !== "alive" || !this.sameCell(o, p)) throw new ActionError("這裡沒有你看得到的目標。");
+      if (!p.combat && !this.seen[o.id]) throw new ActionError("你還沒發現對方在哪裡。");
+      if (!p.combat) {
+        if (o.combat) throw new ActionError(`${o.name}正在跟別人打。`);
+        const ambush = this.ambushable[o.id] === this.turn;
+        if (ambush) this.say(`你趁${o.name}沒注意，發動偷襲！`, "combat");
+        this.startCombat(p, o, ambush);
+      } else {
+        this.attack(p, o, {});
+      }
+    }
+
+    attack(a, b, { ambush = false } = {}) {
+      const c = C(), w = this.weaponFor(a);
+      a.stamina = Math.max(0, a.stamina - c.stamina_cost);
+      a.noise = { level: 3, label: w.gun ? "槍聲" : "打鬥聲" };
+      const passive = a.profession ? D().professions[a.profession].passive : {};
+      let hitChance = w.hit + (ambush ? c.ambush_hit : 0) + (b.hidden ? c.hidden_target_hit : 0)
+        + (a.stamina <= 0 ? c.no_stamina_hit : 0) + (w.id === "pistol" ? passive.pistol_hit_bonus || 0 : 0);
+      if (b.vehicleId) hitChance += c.vehicle_target_hit - (this.vcfg(b).evasion || 0);
+      hitChance = clamp(hitChance, 0.05, 0.95);
+      const witness = a.isPlayer || b.isPlayer || this.sameCell(a, this.player);
+      const results = [];
+      for (let s = 0; s < w.shots; s++) {
+        if (w.gun) {
+          if (!a.loaded[w.id]) break;
+          a.loaded[w.id]--;
+        }
+        if (this.rng.random() >= hitChance) { results.push("沒打中"); continue; }
+        const r = this.applyHit(a, b, this.rng.int(w.dmg[0], w.dmg[1]), w);
+        results.push(r.text);
+        if (b.hp <= 0) break;
+      }
+      if (witness) {
+        const tag = ambush ? "【偷襲】" : "";
+        this.say(`${tag}${this.nm(a)}用${w.name}攻擊${this.nm(b)}：${results.join("，") || "子彈打光了"}。`, a.isPlayer ? "combat" : b.isPlayer ? "danger" : "combat");
+      }
+      if (b.hp <= 0) this.kill(b, a.isPlayer ? `被你用${w.name}擊倒` : `被${a.name}殺死`, a);
+    }
+
+    applyHit(a, b, raw, w) {
+      const c = C(), notes = [];
+      let dmg = raw;
+      if (b.isPlayer) dmg *= D().settings.difficulty[this.difficulty].enemy_damage;
+      const helmet = this.bestWorn(b, "headshot");
+      if (this.rng.random() < (helmet ? helmet.e.headshot : c.headshot)) { dmg *= 2; notes.push("爆頭"); }
+      const shield = this.bestWorn(b, "block");
+      if (shield) {
+        const left = shield.score, absorb = Math.min(left, dmg);
+        b.wear[shield.id] = left - absorb; dmg -= absorb;
+        notes.push(`${item(shield.id).name}擋下 ${Math.round(absorb)}`);
+        if (b.wear[shield.id] <= 0) this.breakItem(b, shield.id, `${this.nm(b)}的${item(shield.id).name}碎了！`);
+      }
+      const armor = this.bestWorn(b, "reduction");
+      if (armor && dmg > 0) {
+        const left = b.wear[armor.id] ?? armor.e.durability, absorbed = Math.min(left, Math.round(dmg * armor.e.reduction));
+        b.wear[armor.id] = left - absorbed; dmg -= absorbed;
+        if (b.wear[armor.id] <= 0) this.breakItem(b, armor.id, `${this.nm(b)}的${item(armor.id).name}壞掉了！`);
+      }
+      if (b.vehicleId) dmg *= 1 - (this.vcfg(b).damage_reduction || 0);
+      dmg = Math.max(0, Math.round(dmg));
+      b.hp -= dmg;
+      if (dmg > 0 && w.bleed && !b.bleeding && this.rng.random() < c.bleed_chance) { b.bleeding = true; notes.push("開始流血"); }
+      return { dmg, text: `命中 −${dmg}${notes.length ? `（${notes.join("、")}）` : ""}` };
+    }
+
+    flee(a) {
+      const o = a.combat ? this.actors[a.combat] : null;
+      if (!o) throw new ActionError("你現在沒有在戰鬥。");
+      const c = C();
+      const chance = clamp(c.flee_base + (this.moveSteps(a) - this.moveSteps(o)) * c.flee_per_step + (a.vehicleId ? c.flee_vehicle : 0), 0.05, 0.95);
+      const options = Object.values(DIRS).map(([dx, dy]) => [a.x + dx, a.y + dy]).filter(([x, y]) =>
+        this.inBounds(x, y) && (!a.vehicleId || D().map.types[this.cell(x, y).type].vehicle));
+      if (!options.length || this.rng.random() >= chance) {
+        if (a.isPlayer || this.sameCell(a, this.player)) this.say(`${this.nm(a)}想逃跑，但沒能甩開${this.nm(o)}！`, a.isPlayer ? "danger" : "combat");
+        return;
+      }
+      const from = this.cell(a.x, a.y), [x, y] = this.rng.choice(options);
+      let dropped = [];
+      if (this.rng.random() < c.flee_drop_chance && a.inventory.length) {
+        const stacks = [...a.inventory].sort(() => this.rng.random() - 0.5).slice(0, Math.floor(a.inventory.length / 2));
+        for (const s of stacks) {
+          inv.remove(a.inventory, s.item_id, s.qty);
+          inv.add(from.ground, s.item_id, s.qty);
+          this.dropLoaded(a, s.item_id, from);
+        }
+        dropped = stacks;
+      }
+      this.endCombat(a);
+      if (a.vehicleId) { const v = this.vehicles[a.vehicleId]; v.x = x; v.y = y; }
+      a.x = x; a.y = y;
+      a.noise = { level: 1, label: "急促的腳步聲" };
+      if (a.isPlayer) {
+        this.seen = {};
+        this.say(`你逃到了${this.cell(x, y).name}！` + (dropped.length ? `慌亂中掉了：${this.fmt(dropped)}。` : ""), "danger");
+      } else if (this.sameCell(o, this.player)) {
+        this.say(`${a.name}逃走了。` + (dropped.length ? `地上留下了${this.fmt(dropped)}。` : ""), "combat");
+      }
+    }
+
+    /** AI（倖存者與 NPC）在戰鬥中的一回合。 */
+    combatTurn(b) {
+      const o = this.actors[b.combat];
+      if (!o || o.status !== "alive" || !this.sameCell(o, b)) return this.endCombat(b);
+      const fleeHp = b.kind === "npc" ? this.npcDef(b).flee_hp : D().settings.personalities[b.personality].flee_hp;
+      const heal = b.inventory.find((s) => ["first_aid", "med_kit", "bandage"].includes(s.item_id));
+      if (b.hp < 35 && heal && this.rng.random() < 0.5) return this.useItem(b, heal.item_id);
+      if (fleeHp && b.hp < fleeHp && this.rng.random() < 0.7) return this.flee(b);
+      const w = this.weaponFor(b);
+      if (w.bash) { // 槍沒子彈：有子彈就先裝
+        const gw = item(w.id).effects.weapon;
+        if (inv.count(b.inventory, gw.ammo)) return this.load(b, w.id);
+      }
+      this.attack(b, o);
+    }
+
+    // ------------------------------------------------ AI 倖存者（非戰鬥時）
     botTurn(b) {
       const target = zone.announcedNext(this.squares, this.turn) || zone.current(this.squares, this.turn);
       if (this.turn >= b.leaveTurn) {
@@ -530,13 +954,18 @@
         return this.botStepToward(b, [target.x0 + half, target.y0 + half]);
       }
       if (b.stamina < 20) return this.rest(b);
+      // 掠奪者聽到聲音會過去找人
+      if (b.personality === "raider" && b.heard && this.rng.random() < 0.7) {
+        const h = b.heard; b.heard = null;
+        if (!target || contains(target, h[0], h[1])) return this.botStepToward(b, h);
+      }
       const c = this.cell(b.x, b.y);
       if (c.draws.length && this.rng.random() < D().settings.personalities[b.personality].search_chance) return this.search(b);
       const options = Object.entries(DIRS).filter(([, [dx, dy]]) => {
         const nx = b.x + dx, ny = b.y + dy;
         return this.inBounds(nx, ny) && (!target || contains(target, nx, ny));
       }).map(([dir]) => dir);
-      if (options.length) this.move(b, this.rng.choice(options), "walk", 1);
+      if (options.length) this.botStepToward(b, (([dx, dy]) => [b.x + dx, b.y + dy])(DIRS[this.rng.choice(options)]));
     }
 
     botExtractionGoal(b) {
@@ -559,8 +988,17 @@
     // ------------------------------------------------ 回合結算
     finishTurn() {
       if (this.over) return; // 玩家這回合已經撤離
-      for (const b of Object.values(this.actors)) if (!b.isPlayer && b.status === "alive") this.botTurn(b);
-      this.applyZoneDamage();
+      for (const b of Object.values(this.actors)) {
+        if (b.isPlayer || b.status !== "alive") continue;
+        b.hidden = false; b.observing = false;
+        if (b.combat) this.combatTurn(b);
+        else if (b.kind === "survivor") this.botTurn(b);
+        if (this.over) return;
+      }
+      this.encounters();
+      if (this.over) return;
+      this.propagateNoise();
+      this.applyStatus();
       if (this.over) return;
       this.turn++;
       this.announce();
@@ -576,11 +1014,36 @@
       }
     }
 
-    applyZoneDamage() {
-      const dmg = zone.damage(this.turn);
+    /** 噪音值 = 聲音能傳幾格。聽得到的人會知道方向；掠奪者會循聲過去。 */
+    propagateNoise() {
+      const p = this.player, heard = {};
+      for (const src of Object.values(this.actors)) {
+        if (!src.noise) continue;
+        for (const l of Object.values(this.actors)) {
+          if (l === src || l.status !== "alive") continue;
+          const dx = src.x - l.x, dy = src.y - l.y, dist = Math.max(Math.abs(dx), Math.abs(dy));
+          if (dist === 0 || dist > src.noise.level) continue;
+          if (l.isPlayer) {
+            const text = `從${compass(dx, dy)}方傳來${dist === 1 ? "清楚的" : "遠遠的"}${src.noise.label}`;
+            heard[text] = true;
+          } else if (l.kind === "survivor") l.heard = [src.x, src.y];
+        }
+      }
+      const lines = Object.keys(heard);
+      if (lines.length && p.status === "alive") this.say(lines.join("；") + "。", "sound");
+    }
+
+    applyStatus() {
+      const dmg = zone.damage(this.turn), c = C();
       for (const a of Object.values(this.actors)) {
         if (a.oxygenTurns > 0) a.oxygenTurns--;
-        if (a.status !== "alive" || !dmg || !this.covered(a.x, a.y)) continue;
+        if (a.status !== "alive") continue;
+        if (a.bleeding) {
+          a.hp -= c.bleed_damage;
+          if (a.isPlayer) this.say(`傷口還在流血：−${c.bleed_damage} HP（剩 ${Math.max(a.hp, 0)}）。用繃帶可以止血。`, "danger");
+          if (a.hp <= 0) { this.kill(a, "失血過多"); if (this.over) return; continue; }
+        }
+        if (!dmg || !this.covered(a.x, a.y)) continue;
         const reduction = Math.max(0, ...a.inventory.map((s) => effects(s.item_id).ash_reduction || 0));
         const taken = Math.max(1, Math.round(dmg * (1 - reduction) * (a.oxygenTurns > 0 ? 0.5 : 1)));
         a.hp -= taken;
@@ -589,20 +1052,27 @@
       }
     }
 
-    kill(a, cause) {
+    kill(a, cause, killer = null) {
       a.status = "dead"; a.hp = 0; a.deathCause = cause;
       const c = this.cell(a.x, a.y);
+      this.endCombat(a);
       if (a.vehicleId) { this.vehicles[a.vehicleId].driverId = null; a.vehicleId = null; }
-      if (a.isPlayer) {
-        const gold = inv.count(a.inventory, "gold");
-        this.say(`你${cause}了。身上的東西全部掉在${c.name}。`, "danger");
-        this.finish({ outcome: "dead", goldAtDeath: gold, cause });
-      } else {
-        this.say("火山灰裡傳來一聲慘叫，有一名倖存者倒下了。", "danger");
-      }
+      for (const [id, n] of Object.entries(a.loaded)) inv.add(c.ground, item(id).effects.weapon.ammo, n);
+      a.loaded = {};
+      const loot = a.inventory.map((s) => ({ ...s }));
       for (const s of a.inventory) inv.add(c.ground, s.item_id, s.qty);
       a.inventory = [];
-      c.corpses.push({ name: a.isPlayer ? a.name : "無名倖存者", turn: this.turn });
+      c.corpses.push({ name: a.isPlayer ? a.name : a.name, turn: this.turn });
+      delete this.seen[a.id];
+      if (a.isPlayer) {
+        const gold = inv.count(loot, "gold");
+        this.say(`你${cause}了。身上的東西全部掉在${c.name}。`, "danger");
+        this.finish({ outcome: "dead", goldAtDeath: gold, cause });
+      } else if (this.sameCell(a, this.player)) {
+        this.say(`${a.name}${killer && killer.isPlayer ? "被你打倒了" : "倒下了"}。東西散落一地。`, "success");
+      } else if (cause === "死在火山灰裡") {
+        this.say("火山灰裡傳來一聲慘叫，有人倒下了。", "danger");
+      }
     }
 
     announce() {
@@ -617,11 +1087,13 @@
 
     finish({ outcome, point = null, goldAtDeath = 0, cause = null }) {
       this.over = true;
-      const p = this.player, r = { outcome, turn: this.turn };
+      const p = this.player, r = { outcome, turn: this.turn, difficulty: this.difficulty };
       if (outcome === "extracted") {
         const vals = p.inventory.filter((s) => item(s.item_id).category === "valuable");
-        Object.assign(r, { point, valuables: vals.map((s) => ({ ...s })),
-          totalValue: vals.reduce((n, s) => n + item(s.item_id).value * s.qty, 0) });
+        const total = vals.reduce((n, s) => n + item(s.item_id).value * s.qty, 0);
+        const mult = D().settings.difficulty[this.difficulty].payout;
+        Object.assign(r, { point, valuables: vals.map((s) => ({ ...s })), totalValue: total,
+          payout: mult, bonusGold: Math.floor(total * (mult - 1)) });
       } else {
         const ins = D().settings.insurance[this.insurance];
         Object.assign(r, { cause, goldAtDeath, insurance: this.insurance,
@@ -636,36 +1108,57 @@
       const prof = d.professions[p.profession];
       const veh = p.vehicleId ? this.vehicles[p.vehicleId] : null;
       const weight = inv.weight(p.inventory);
-      const itemView = (s) => {
-        const it = item(s.item_id), eff = it.effects || {};
-        return { id: s.item_id, name: it.name, qty: s.qty, category: it.category, rarity: it.rarity,
+      const current = this.weaponFor(p);
+      const itemView = (s, owner) => {
+        const it = item(s.item_id), eff = it.effects || {}, w = eff.weapon;
+        const v = { id: s.item_id, name: it.name, qty: s.qty, category: it.category, rarity: it.rarity,
           weight: Math.round(it.weight * s.qty * 100) / 100, value: it.value,
-          usable: ["heal", "stamina", "oxygen_turns", "fuel"].some((k) => k in eff), free: !!eff.free };
+          usable: ["heal", "stamina", "oxygen_turns", "fuel", "stop_bleed"].some((k) => k in eff), free: !!eff.free };
+        if (owner && w) {
+          v.weapon = { equipped: p.weapon === s.item_id, dmg: w.dmg };
+          if (w.ammo) Object.assign(v.weapon, { loaded: p.loaded[s.item_id] || 0, mag: w.mag, ammo: w.ammo,
+            ammoName: item(w.ammo).name, ammoHave: inv.count(p.inventory, w.ammo) });
+        }
+        if (owner && (eff.reduction || eff.block)) v.durability = p.wear[s.item_id] ?? (eff.block || eff.durability);
+        return v;
       };
       const vehView = (v) => {
         const cfg = d.vehicles.vehicles[v.type];
         return { id: v.id, type: v.type, name: cfg.name, fuel: v.fuel, fuelMax: cfg.fuel_max,
           occupied: !!v.driverId && v.driverId !== p.id };
       };
+      const condition = (a) => { const r = a.hp / a.maxHp; return r > 0.75 ? "看起來沒事" : r > 0.4 ? "受了傷" : "傷得很重"; };
+      const personView = (o) => ({ id: o.id, name: o.name, label: this.label(o), condition: condition(o),
+        hp: o.hp, maxHp: o.maxHp, weapon: this.weaponFor(o).name, npc: o.kind === "npc",
+        fighting: p.combat === o.id, busy: !!o.combat && p.combat !== o.id, ambushable: this.ambushable[o.id] === this.turn });
       const counts = { alive: 0, extracted: 0, dead: 0 };
-      for (const a of Object.values(this.actors)) counts[a.status]++;
+      for (const a of Object.values(this.actors)) if (a.kind !== "npc") counts[a.status]++;
       const here = this.extractionAt(p.x, p.y);
+      const people = Object.keys(this.seen).map((id) => this.actors[id])
+        .filter((o) => o && o.status === "alive" && this.sameCell(o, p)).map(personView);
       return {
         turn: this.turn, endTurn: this.endTurn, over: this.over, result: this.result, counts,
+        difficulty: d.settings.difficulty[this.difficulty].name,
         player: {
-          x: p.x, y: p.y, hp: Math.max(p.hp, 0), maxHp: d.settings.player.hp,
+          x: p.x, y: p.y, hp: Math.max(p.hp, 0), maxHp: p.maxHp,
           stamina: p.stamina, maxStamina: d.settings.player.stamina,
           professionName: prof.name, passive: prof.passive_text, skill: { ...prof.skill, used: p.skillUsed },
           weight, weightLimit: this.weightLimit(p),
           canRun: weight <= d.vehicles.on_foot.run.max_weight && p.stamina > 0 && !veh,
           slotsUsed: inv.slotsUsed(p.inventory), capacity: inv.capacity(p),
-          inventory: p.inventory.map(itemView), vehicle: veh ? vehView(veh) : null,
+          inventory: p.inventory.map((s) => itemView(s, true)), vehicle: veh ? vehView(veh) : null,
           extractProgress: p.extractProgress, oxygenTurns: p.oxygenTurns, gold: inv.count(p.inventory, "gold"),
+          bleeding: p.bleeding, hidden: p.hidden,
+          weapon: { name: current.name, auto: !p.weapon, loaded: current.gun ? p.loaded[current.id] : null,
+            mag: current.gun ? current.mag : null, bash: !!current.bash },
+          armor: ["block", "reduction", "headshot"].map((k) => this.bestWorn(p, k)).filter(Boolean).map((b) => item(b.id).name),
         },
+        combat: p.combat ? personView(this.actors[p.combat]) : null,
+        people,
         location: {
           name: c.name, label: d.map.types[c.type].label, description: this.locationText,
           searchesLeft: c.draws.length, searchLimit: c.draws.length + c.searched,
-          ground: c.ground.map(itemView), corpses: c.corpses.map((x) => x.name),
+          ground: c.ground.map((s) => itemView(s, false)), corpses: c.corpses.map((x) => x.name),
           vehicles: Object.values(this.vehicles).filter((v) => v.x === p.x && v.y === p.y && v.id !== p.vehicleId).map(vehView),
           extraction: here && { name: here.name, requirement: this.requirementText(here.requirement) },
         },
@@ -679,10 +1172,11 @@
           requirement: this.requirementText(pt.requirement), open: !this.covered(...pt.location) })),
         final: this.turn >= d.zone.final_reveal_turn ? { x: this.final[0], y: this.final[1], name: this.cell(...this.final).name } : null,
         intuition: this.intuition,
-        log: this.log.slice(-80),
+        log: this.log.slice(-100),
       };
     }
   }
 
+  Game.VERSION = 3; // 存檔格式版本：改了遊戲狀態結構就加一，舊的進行中場次會被丟掉
   root.FH = { Game, ActionError, RNG, inv, zone, generateSquares, contains, item, drawCard, drawSearch };
 })(typeof window !== "undefined" ? window : globalThis);
