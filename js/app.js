@@ -7,6 +7,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const EXTRACT_ICON = { old_dock: "⛵", airport: "✈", metro: "🚇", ferry: "⛴", heli: "🚁" };
+  const VEHICLE_ICON = { bicycle: "🚲", motorcycle: "🛵", car: "🚗", van: "🚐", bus: "🚌", humvee: "🚙" };
   const OUTCOME = { extracted: "撤離成功", dead: "死亡" };
 
   function toast(msg, ok = false) {
@@ -47,7 +48,8 @@
 
     $("sh-shop").innerHTML = D.shop.map((it) => {
       const locked = it.level > p.levels.shop;
-      return `<div class="card"><b>${esc(SH.shopName(it))}${(it.qty || 1) > 1 ? ` ×${it.qty}` : ""}</b>
+      const cap = it.kind !== "vehicle" && window.FH.item(it.id).effects?.capacity;
+      return `<div class="card"><b>${esc(SH.shopName(it))}${(it.qty || 1) > 1 ? ` ×${it.qty}` : ""}${cap ? `（${cap} 格）` : ""}</b>
         <span class="price">${it.price} 金幣</span>
         <button data-buy="${it.id}" ${locked || p.gold < it.price ? "disabled" : ""}>${locked ? `需 Lv${it.level}` : "購買"}</button></div>`;
     }).join("");
@@ -164,6 +166,7 @@
         ${w.loaded ? `<button data-unload="${it.id}">退彈</button>` : ""}</div>`;
     }
     const extra = it.category === "valuable" ? `<span class="tag">財物 ${it.value * it.qty}</span>`
+      : it.capacity ? `<span class="tag">${it.capacity} 格</span>`
       : it.durability != null ? `<span class="tag">耐久 ${it.durability}</span>` : "";
     return `<li class="${gun ? "gun" : ""}"><span class="name r-${it.rarity}">${esc(it.name)} ×${it.qty}${w && w.equipped ? `<span class="equipped">持用中</span>` : ""} ${extra}</span>
       <span class="muted">${it.weight}kg</span>
@@ -197,9 +200,11 @@
       if (Math.abs(c.x - p.x) + Math.abs(c.y - p.y) === 1) cls.push("adj");
       if (isFinal(c)) cls.push("final");
       const ex = extractAt[`${c.x},${c.y}`];
-      const icons = (ex ? EXTRACT_ICON[ex.id] || "⛴" : "") + (isFinal(c) ? "★" : "") + (c.corpse ? "💀" : "");
+      const vs = r.knownVehicles.filter((v) => v.x === c.x && v.y === c.y);
+      const icons = (ex ? EXTRACT_ICON[ex.id] || "⛴" : "") + (isFinal(c) ? "★" : "") + (c.corpse ? "💀" : "") + vs.map((v) => VEHICLE_ICON[v.type] || "🚗").join("");
       const seen = r.intuition[`${c.x},${c.y}`];
       const tip = [c.name, c.label, ex ? `撤離點：${ex.name}（${ex.requirement}）${ex.open ? "" : "【已關閉】"}` : "",
+        vs.length ? `載具：${vs.map((v) => v.name).join("、")}` : "",
         seen ? `直覺：${seen.join("、") || "空的"}` : ""].filter(Boolean).join("\n");
       return `<div class="${cls.join(" ")}" data-x="${c.x}" data-y="${c.y}" title="${esc(tip)}">
         <span class="icons">${icons}</span><span class="nm">${esc(c.name)}</span>
@@ -233,7 +238,7 @@
       ${loc.vehicles.map((v) => `<p>🛵 ${esc(v.name)}${v.fuel !== null ? `（油 ${v.fuel}/${v.fuelMax}）` : ""}${v.occupied ? "（有人）" : ""}</p>`).join("")}
       <h3>地上（拾取不佔回合）</h3>
       <ul class="list">${loc.ground.map((g) => `<li><span class="name r-${g.rarity}">${esc(g.name)} ×${g.qty}</span>
-        <span class="muted">${g.weight}kg</span><button data-pick="${g.id}">拾取</button></li>`).join("") || `<li class="muted">沒有東西</li>`}</ul>`;
+        ${g.capacity ? `<span class="tag">${g.capacity} 格</span>` : ""}<span class="muted">${g.weight}kg</span><button data-pick="${g.id}">拾取</button></li>`).join("") || `<li class="muted">沒有東西</li>`}</ul>`;
 
     // 背包
     $("inventory").innerHTML = `<h2>背包 <span class="muted small">💰 ${p.gold}</span></h2>
@@ -418,9 +423,10 @@
       <ul>
         <li>方向鍵／<kbd>WASD</kbd> 或點地圖上相鄰的格子移動。步行 1 格，跑步 2 格（負重超過 20kg 不能跑）。</li>
         <li><kbd>F</kbd> 搜刮：每格最多 3 次（廢墟 1 次），地圖格子下方的 ●○ 是剩餘次數。搜到的東西在「地上」，拾取不佔回合。</li>
-        <li>背包有<b>格數</b>和<b>負重</b>兩個限制。超過負重上限就走不動，要丟東西。背包越好，格數越多。</li>
+        <li>背包有<b>格數</b>和<b>負重</b>兩個限制。超過負重上限就走不動，要丟東西。</li>
+        <li>沒背包 10 格；地上撿到<b>小背包 16 格、中背包 24 格、大背包 32 格</b>，撿起來會自動換上最大的。</li>
         <li><kbd>R</kbd> 休息回體力。罐頭、能量飲料不佔回合；繃帶、急救包要花 1 回合。</li>
-        <li>路邊有機車、汽車、腳踏車可以騎，載重比較高，但引擎聲會被聽到；公園和山區開不進去。</li>
+        <li><b>載具</b>：出生點旁邊一定停著一台腳踏車或機車。地圖上的 🚲🛵🚗🚐🚌🚙 是你看過的載具，走到那格按「上車」。載重比較高，但引擎聲會被聽到；公園和山區開不進去。</li>
       </ul>`],
     ["火山灰與撤離點", `
       <ul>
@@ -432,7 +438,7 @@
       <ul>
         <li>城裡還有 <b>7 名倖存者</b>和各種 NPC（遊蕩者、野狗、暴徒、軍事區的殘兵、雲頂大樓的保全隊長）。</li>
         <li>每回合結束時，<b>同一格</b>的人會互相判定有沒有發現對方。被發現的人會出現在「這裡的人」。</li>
-        <li><b>觀察（躲藏）</b>：這回合躲起來，比較不容易被發現、比較容易發現別人，還會看到<b>相鄰格</b>的人影。</li>
+        <li><b>觀察（躲藏）</b>：這回合躲起來，比較不容易被發現、比較容易發現別人，還會看到<b>相鄰格</b>的人影和載具。</li>
         <li>注意戰況裡的<b>聲音線索</b>（藍字），例如「從東北方傳來清楚的槍聲」。戰鬥和引擎都會被聽到，掠奪者會循聲過來。</li>
         <li>只有你發現對方時可以<b>偷襲</b>（先手、命中 +20%）；被別人先發現，可能會被偷襲。</li>
       </ul>`],

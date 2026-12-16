@@ -248,3 +248,43 @@ test("舊版本的進行中存檔會被丟掉，不會讓遊戲壞掉", () => {
   SH.saveRaid(g);
   assert.equal(SH.loadRaid().turn, 1);
 });
+
+// ---------------------------------------------------------------- 第二輪回饋：載具、背包、槍
+test("出生點旁邊保證有一台腳踏車或機車，並且標在地圖上", () => {
+  for (let seed = 0; seed < 30; seed++) {
+    const g = Game.create({ profession: "police", seed });
+    const p = g.player;
+    const near = g.view().knownVehicles.filter((v) => Math.abs(v.x - p.x) + Math.abs(v.y - p.y) <= 1);
+    assert.ok(near.some((v) => ["bicycle", "motorcycle"].includes(v.type)), `seed ${seed}`);
+  }
+});
+
+test("觀察會看到相鄰格的載具", () => {
+  const { g, p } = setup();
+  g.spawnVehicle("car", 4, 3, 0.5);
+  g.rng.random = () => 0.99; // 不看到人，只看載具
+  g.act({ type: "wait" });
+  assert.ok(g.view().knownVehicles.some((v) => v.type === "car" && v.x === 4));
+  assert.ok(g.log.some((l) => /東邊.*汽車/.test(l.text)));
+});
+
+test("背包分大中小（16／24／32 格），撿到更大的會自動換上", () => {
+  assert.deepEqual(["small_backpack", "tactical_backpack", "hiking_backpack"].map((id) => item(id).name), ["小背包", "中背包", "大背包"]);
+  const { g, p } = setup();
+  g.cell(3, 3).ground = [{ item_id: "tactical_backpack", qty: 1 }];
+  g.pickup("tactical_backpack");
+  assert.equal(inv.capacity(p), 24);
+  assert.ok(g.log.some((l) => /24 格/.test(l.text)));
+  assert.equal(g.view().player.inventory[0].capacity, 24);
+});
+
+test("槍和子彈的掉落率：搜 10 次，多數情況能拿到一把槍", () => {
+  let got = 0;
+  for (let seed = 0; seed < 300; seed++) {
+    const g = Game.create({ profession: "police", seed, ...QUIET });
+    const cells = Object.values(g.cells).sort(() => g.rng.random() - 0.5).slice(0, 4);
+    const draws = cells.flatMap((c) => c.draws).slice(0, 10).flat();
+    if (draws.some((s) => ["pistol", "shotgun", "rifle"].includes(s.item_id))) got++;
+  }
+  assert.ok(got / 300 > 0.6, `${got / 300}`);
+});

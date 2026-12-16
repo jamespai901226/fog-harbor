@@ -480,7 +480,11 @@
         "sources": [
           "military",
           "civic",
-          "residential"
+          "residential",
+          "station",
+          "street",
+          "dock",
+          "market"
         ],
         "effects": {
           "weapon": {
@@ -506,7 +510,10 @@
         "stack": 1,
         "value": 600,
         "sources": [
-          "military"
+          "military",
+          "residential",
+          "dock",
+          "street"
         ],
         "effects": {
           "weapon": {
@@ -533,7 +540,8 @@
         "value": 1000,
         "sources": [
           "military",
-          "landmark"
+          "landmark",
+          "civic"
         ],
         "effects": {
           "weapon": {
@@ -561,28 +569,37 @@
         "sources": [
           "military",
           "civic",
-          "residential"
+          "residential",
+          "station",
+          "street",
+          "market",
+          "dock",
+          "ruin"
         ],
         "loot_qty": [
-          5,
-          15
+          8,
+          20
         ]
       },
       {
         "id": "ammo_12g",
         "name": "12 號霰彈",
         "category": "ammo",
-        "rarity": "rare",
+        "rarity": "common",
         "weight": 0.05,
         "slots": 1,
         "stack": 10,
         "value": 20,
         "sources": [
-          "military"
+          "military",
+          "residential",
+          "dock",
+          "street",
+          "ruin"
         ],
         "loot_qty": [
-          2,
-          5
+          3,
+          6
         ]
       },
       {
@@ -596,7 +613,9 @@
         "value": 7,
         "sources": [
           "military",
-          "landmark"
+          "landmark",
+          "civic",
+          "station"
         ],
         "loot_qty": [
           10,
@@ -893,7 +912,11 @@
         "sources": [
           "residential",
           "market",
-          "campus"
+          "campus",
+          "station",
+          "street",
+          "ruin",
+          "riverside"
         ],
         "effects": {
           "capacity": 16
@@ -901,7 +924,7 @@
       },
       {
         "id": "tactical_backpack",
-        "name": "戰術背包",
+        "name": "中背包",
         "category": "backpack",
         "rarity": "rare",
         "weight": 1.5,
@@ -909,8 +932,13 @@
         "stack": 1,
         "value": 400,
         "sources": [
+          "civic",
           "military",
-          "civic"
+          "station",
+          "campus",
+          "dock",
+          "market",
+          "electronics"
         ],
         "effects": {
           "capacity": 24
@@ -918,7 +946,7 @@
       },
       {
         "id": "hiking_backpack",
-        "name": "登山包",
+        "name": "大背包",
         "category": "backpack",
         "rarity": "epic",
         "weight": 2.5,
@@ -927,7 +955,10 @@
         "value": 900,
         "sources": [
           "residential",
-          "mountain"
+          "mountain",
+          "park",
+          "campus",
+          "dock"
         ],
         "effects": {
           "capacity": 32

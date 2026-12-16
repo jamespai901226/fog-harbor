@@ -218,6 +218,7 @@
       g.seen = {};        // 玩家目前看得到的同格人物 id
       g.ambushable = {};  // 玩家發現了、對方還沒發現玩家的人物 id → 回合
       g.met = {};         // 已經打過照面的人物（避免每回合重複對峙台詞）
+      g.knownVehicles = {}; // 玩家看過的載具 id（地圖上會標出來）
 
       for (let y = 0; y < g.height; y++) for (let x = 0; x < g.width; x++) {
         const name = d.map.cells[y][x], type = d.map.location_types[name];
@@ -246,7 +247,11 @@
         g.autoLoad(b);
       });
       if (npcs) g.spawnNpcs();
-      if (worldVehicles) g.spawnWorldVehicles();
+      if (worldVehicles) {
+        g.spawnWorldVehicles();
+        g.spawnNearbyVehicle(px, py);
+      }
+      g.noteVehicles([[px, py]]);
 
       g.say("火山爆發了！你在霧港市醒來，只有成功撤離，身上的財物才帶得回安全屋。", "system");
       g.say(`難度：${d.settings.difficulty[g.difficulty].name}（撤離時財物價值 ×${d.settings.difficulty[g.difficulty].payout}）。`, "system");
@@ -281,6 +286,22 @@
             Object.assign(a.loaded, def.loaded || {});
           }
         }
+      }
+    }
+
+    /** 出生點旁邊（同格或相鄰）保證停一台腳踏車或機車，地圖上直接看得到。 */
+    spawnNearbyVehicle(px, py) {
+      const spots = [[px, py], ...Object.values(DIRS).map(([dx, dy]) => [px + dx, py + dy])]
+        .filter(([x, y]) => this.inBounds(x, y) && D().map.types[this.cell(x, y).type].vehicle);
+      const [x, y] = this.rng.choice(spots);
+      const v = this.spawnVehicle(this.rng.random() < 0.5 ? "bicycle" : "motorcycle", x, y, 0.4 + this.rng.random() * 0.4);
+      this.knownVehicles[v.id] = true;
+    }
+
+    /** 記下這些格子裡的載具（玩家走到、觀察到時呼叫）。 */
+    noteVehicles(cells) {
+      for (const v of Object.values(this.vehicles)) {
+        if (cells.some(([x, y]) => v.x === x && v.y === y)) this.knownVehicles[v.id] = true;
       }
     }
 
@@ -462,9 +483,11 @@
       const want = qty == null ? have : Math.min(qty, have);
       const n = inv.maxFit(p, id, want);
       if (!n) throw new ActionError("背包格數不夠了。");
+      const before = inv.capacity(p);
       inv.remove(c.ground, id, n);
       inv.add(p.inventory, id, n);
       this.say(`撿起 ${item(id).name} ×${n}` + (n < want ? "（放不下的留在地上）" : ""), "loot");
+      if (inv.capacity(p) > before) this.say(`你換上了${item(id).name}，背包變成 ${inv.capacity(p)} 格！`, "success");
     }
 
     drop(id, qty = null) {
@@ -611,10 +634,17 @@
       const parts = Object.values(seen).map(({ dx, dy, names }) => {
         const counts = {};
         names.forEach((n) => (counts[n] = (counts[n] || 0) + 1));
-        const what = Object.entries(counts).map(([n, k]) => (n === "人影" ? `${k} 個人影` : k > 1 ? `${n} ×${k}` : n)).join("、");
+        const what = Object.entries(counts).map(([n, k]) => (n === "人影" ? `${["", "一", "兩", "三", "四", "五", "六", "七"][k] || k} 個人影` : k > 1 ? `${n} ×${k}` : n)).join("、");
         return `${compass(dx, dy)}邊的${this.cell(a.x + dx, a.y + dy).name}有${what}`;
       });
       this.say(parts.length ? `你躲在暗處觀察四周：${parts.join("；")}。` : "你躲在暗處觀察四周，沒看到任何動靜。", "sound");
+      const around = Object.values(DIRS).map(([dx, dy]) => [a.x + dx, a.y + dy]).filter(([x, y]) => this.inBounds(x, y));
+      const before = new Set(Object.keys(this.knownVehicles));
+      this.noteVehicles(around);
+      const found = Object.keys(this.knownVehicles).filter((id) => !before.has(id)).map((id) => this.vehicles[id]);
+      if (found.length) {
+        this.say("你看到附近停著：" + found.map((v) => `${compass(v.x - a.x, v.y - a.y)}邊${this.cell(v.x, v.y).name}的${D().vehicles.vehicles[v.type].name}`).join("、") + "（已標在地圖上）。", "loot");
+      }
     }
 
     useItem(a, id) {
@@ -1007,6 +1037,7 @@
         return;
       }
       const p = this.player;
+      this.noteVehicles([[p.x, p.y]]);
       if (p.x !== this.lastPos[0] || p.y !== this.lastPos[1]) { // 換地點才重新描述
         this.lastPos = [p.x, p.y];
         this.refreshLocation();
@@ -1113,7 +1144,8 @@
         const it = item(s.item_id), eff = it.effects || {}, w = eff.weapon;
         const v = { id: s.item_id, name: it.name, qty: s.qty, category: it.category, rarity: it.rarity,
           weight: Math.round(it.weight * s.qty * 100) / 100, value: it.value,
-          usable: ["heal", "stamina", "oxygen_turns", "fuel", "stop_bleed"].some((k) => k in eff), free: !!eff.free };
+          usable: ["heal", "stamina", "oxygen_turns", "fuel", "stop_bleed"].some((k) => k in eff), free: !!eff.free,
+          capacity: eff.capacity || null };
         if (owner && w) {
           v.weapon = { equipped: p.weapon === s.item_id, dmg: w.dmg };
           if (w.ammo) Object.assign(v.weapon, { loaded: p.loaded[s.item_id] || 0, mag: w.mag, ammo: w.ammo,
@@ -1172,11 +1204,13 @@
           requirement: this.requirementText(pt.requirement), open: !this.covered(...pt.location) })),
         final: this.turn >= d.zone.final_reveal_turn ? { x: this.final[0], y: this.final[1], name: this.cell(...this.final).name } : null,
         intuition: this.intuition,
+        knownVehicles: Object.keys(this.knownVehicles || {}).map((id) => this.vehicles[id])
+          .filter((v) => v && v.id !== p.vehicleId).map((v) => ({ x: v.x, y: v.y, type: v.type, name: d.vehicles.vehicles[v.type].name })),
         log: this.log.slice(-100),
       };
     }
   }
 
-  Game.VERSION = 3; // 存檔格式版本：改了遊戲狀態結構就加一，舊的進行中場次會被丟掉
+  Game.VERSION = 4; // 存檔格式版本：改了遊戲狀態結構就加一，舊的進行中場次會被丟掉
   root.FH = { Game, ActionError, RNG, inv, zone, generateSquares, contains, item, drawCard, drawSearch };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -164,3 +164,5 @@ details summary { cursor: pointer; margin: .3rem 0; }
 .tut-body kbd { background: #2a222d; border: 1px solid var(--line); border-radius: 3px; padding: 0 .35em; font-family: monospace; }
 .tut-nav { justify-content: space-between; margin-top: 1rem; }
 .primary-sm { background: var(--accent); color: #1a0f08; border: none; font-weight: bold; }
+
+.ver { font-size: .55em; color: var(--muted); font-family: monospace; margin-left: .3em; }
