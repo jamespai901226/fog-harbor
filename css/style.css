@@ -251,3 +251,5 @@ details.market summary { cursor: pointer; color: #ffd98a; }
 .person .mood.peace { color: var(--ok); }
 .log .talk { color: #f3e6b0; padding-left: .8em; border-left: 2px solid #8a7a3a; }
 #free-text.talking { border-color: #c9a640; box-shadow: 0 0 0 2px rgba(201, 166, 64, .25); }
+
+.tag.hint { background: #2a2410; color: #ffd98a; border-color: #6b5a2a; white-space: normal; }

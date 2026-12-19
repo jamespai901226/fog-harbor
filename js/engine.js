@@ -496,6 +496,7 @@
       // 不佔回合的動作
       if (type === "use" && action.item_id && effects(action.item_id).free) return this.useItem(p, action.item_id);
       if (type === "skill") return this.useSkill(p);
+      if (type === "talk" && !p.combat) return this.talk(p, action.target, action); // 打起來以前說話不佔回合
       if (type === "equip") return this.equip(p, action.item_id);
       if (!p.combat && type === "load") return this.load(p, action.item_id, action.qty);
       if (!p.combat && type === "unload") return this.unload(p, action.item_id);
@@ -1301,6 +1302,11 @@
       if (p.combat && p.combat !== id) throw new ActionError("你正在跟別人打。");
       if (!this.canTalk(o)) throw new ActionError(`${o.name}聽不懂人話，只會對你低吼。`);
       if (o.combat && o.combat !== p.id) throw new ActionError(`${o.name}正在跟別人打，沒空理你。`);
+      if (!p.combat) {
+        const n = o.talkTurn === this.turn ? o.talkCount || 0 : 0;
+        if (n >= t.per_turn) throw new ActionError(`${o.name}不耐煩地揮揮手：先做點什麼再說吧。（每回合最多對同一個人說 ${t.per_turn} 句，下一回合再聊）`);
+        o.talkTurn = this.turn; o.talkCount = n + 1;
+      }
       const msg = String(res.message || "……").slice(0, 80), reply = String(res.reply || "……").slice(0, 120);
       const stubborn = t.stubborn.includes(o.npcType);
       p.hidden = false; this.seen[id] = true; this.met[id] = true; delete this.ambushable[id];
@@ -1662,8 +1668,8 @@
         const it = item(s.item_id), eff = it.effects || {}, w = eff.weapon;
         const v = { id: s.item_id, name: it.name, qty: s.qty, category: it.category, rarity: it.rarity,
           weight: Math.round(it.weight * s.qty * 100) / 100, value: it.value,
-          usable: ["heal", "stamina", "oxygen_turns", "fuel", "stop_bleed"].some((k) => k in eff), free: !!eff.free,
-          capacity: eff.capacity || null };
+          usable: ["heal", "stamina", "oxygen_turns", "fuel", "stop_bleed", "cure_fracture"].some((k) => k in eff), free: !!eff.free,
+          capacity: eff.capacity || null, hint: it.hint || null };
         if (owner && w) {
           v.weapon = { equipped: p.weapon === s.item_id, dmg: w.dmg };
           if (w.ammo) {

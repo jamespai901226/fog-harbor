@@ -156,7 +156,28 @@ const clip = (s, n) => String(s ?? "").slice(0, n);
 async function upstreamError(res) {
   let detail = "";
   try { const d = await res.json(); detail = d.error?.message || d.error?.status || ""; } catch { /* 不是 JSON */ }
-  return new Error(`LLM 服務回應 ${res.status}${detail ? "：" + clip(detail, 200) : ""}`);
+  const e = new Error(`LLM 服務回應 ${res.status}${detail ? "：" + clip(detail, 200) : ""}`);
+  e.status = res.status;
+  return e;
+}
+
+// 503（模型忙線）、429、500 這類暫時性錯誤：等一下再試，最多 2 次；還是不行就換 FALLBACK_MODEL（有設才換）
+const RETRY_STATUS = [429, 500, 503];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function withRetry(env, fn) {
+  const models = [env.MODEL || DEFAULTS.MODEL, ...(env.FALLBACK_MODEL ? [env.FALLBACK_MODEL] : [])];
+  let last;
+  for (const model of models) {
+    for (let i = 0; i < 3; i++) {
+      try { return await fn({ ...env, MODEL: model }); }
+      catch (e) {
+        last = e;
+        if (!RETRY_STATUS.includes(e.status)) throw e;
+        if (i < 2) await sleep((env.RETRY_DELAY_MS ? Number(env.RETRY_DELAY_MS) : 700) * (i + 1));
+      }
+    }
+  }
+  throw last;
 }
 
 /** Gemini 原生 API（models.generateContent）。新版 AQ. 金鑰只能走這條，不能走 OpenAI 相容端點。 */
@@ -184,7 +205,7 @@ async function callGemini(env, system, user, maxTokens) {
 
 async function callLLM(env, system, user, maxTokens) {
   const messages = [{ role: "system", content: system }, { role: "user", content: user }];
-  if (env.API_KEY && (env.PROVIDER || "gemini").toLowerCase() === "gemini") return callGemini(env, system, user, maxTokens);
+  if (env.API_KEY && (env.PROVIDER || "gemini").toLowerCase() === "gemini") return withRetry(env, (e) => callGemini(e, system, user, maxTokens));
   if (env.API_KEY) {
     if (!env.API_BASE) throw new Error("PROVIDER 設成 openai 時要設定 API_BASE");
     const base = env.API_BASE.replace(/\/+$/, "");

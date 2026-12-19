@@ -175,7 +175,7 @@
         ${o.canTalk && !o.ambushable ? `<small class="mood ${o.peace ? "peace" : ""}">態度：${esc(o.attitude)}</small>` : ""}</span>
       <span class="btns">${o.canTalk && !o.busy ? `<button data-talk="${o.id}">💬 對話</button>` : ""}
       <button data-attack="${o.id}" ${o.busy ? "disabled" : ""}>${o.ambushable ? "偷襲" : "攻擊"}</button></span></div>`).join("") +
-      `<p class="muted small">可以對話：安撫、談判、送東西、提議交換（例如「我用繃帶換你的子彈」）。不想打就離開這一格。</p>`;
+      `<p class="muted small">可以對話：安撫、談判、送東西、提議交換（例如「我用繃帶換你的子彈」）。打起來以前說話不佔回合（每人每回合 2 句）；戰鬥中談判會用掉這回合。</p>`;
   }
 
   // 彈藥以彈匣為單位顯示：「2 匣 + 5 發」
@@ -200,8 +200,9 @@
       : it.category === "diamond" ? `<span class="tag">💎 帶出去可升級</span>`
       : it.capacity ? `<span class="tag">${it.capacity} 格</span>`
       : it.durability != null ? `<span class="tag">耐久 ${it.durability}</span>` : "";
+    const hint = it.hint ? `<span class="tag hint" title="${esc(it.hint)}">🔑 ${esc(it.hint)}</span>` : "";
     const cal = it.caliber ? `<span class="tag">用 ${esc(it.caliber)}</span>` : "";
-    return `<li class="${gun ? "gun" : ""}"><span class="name r-${it.rarity}">${esc(it.name)}${it.qty > 1 ? ` ×${it.qty}` : ""}${w && w.equipped ? `<span class="equipped">持用中</span>` : ""} ${cal}${extra}</span>
+    return `<li class="${gun ? "gun" : ""}"><span class="name r-${it.rarity}">${esc(it.name)}${it.qty > 1 ? ` ×${it.qty}` : ""}${w && w.equipped ? `<span class="equipped">持用中</span>` : ""} ${cal}${extra}${hint}</span>
       <span class="muted">${it.weight}kg</span>
       ${w && !w.equipped ? `<button data-equip="${it.id}">持用</button>` : ""}
       ${it.usable ? `<button data-use="${it.id}">${it.free ? "吃／喝" : "使用"}</button>` : ""}
@@ -429,7 +430,7 @@
     try {
       let res;
       try { res = LLM.enabled() ? await LLM.talk(g, id, message) : LLM.templateTalk(g, id, message); }
-      catch (e) { toast("AI 沒回應，改用簡易對話：" + e.message); res = LLM.templateTalk(g, id, message); }
+      catch (e) { toast(/\b(503|429)\b/.test(e.message) ? "AI 忙線中，這句先用簡易對話回應。" : "AI 沒回應，改用簡易對話：" + e.message); res = LLM.templateTalk(g, id, message); }
       if (S.game !== g || g.over) return;
       S.parsing = false;
       act({ type: "talk", target: id, message, ...res });
@@ -457,7 +458,7 @@
       else if (a.type === "drop") play((x) => x.drop(a.item_id, 1));
       else act(a);
     } catch (e) {
-      toast("AI 解析失敗：" + e.message + "（可以改用按鈕操作）");
+      toast(/\b(503|429)\b/.test(e.message) ? "AI 現在太多人用、忙線中，等幾秒再試，或先用按鈕操作。" : "AI 解析失敗：" + e.message + "（可以改用按鈕操作）");
     } finally {
       S.parsing = false;
       if (S.game === g) renderRaid();
@@ -591,7 +592,7 @@
         <li>撤離點（站上去按 <kbd>E</kbd>）：⛵ 舊港碼頭（無條件）、✈ 北郊機場（300 金幣）、🚇 中央車站（鑰匙卡）、⛴ 南岸渡口（連續等 2 回合）、🚁 雲頂大樓（第 20 回合後＋信號彈）。</li>
         <li>撤離點被火山灰蓋住就關閉。第 26 回合會公布 ★ <b>最終撤離點</b>。</li>
         <li>🌋 <b>岩漿彈</b>：第 8 回合起每 5 回合一次，前一回合會公告 2×2 的<b>紅區</b>。待在紅區外，或躲進室內（車站、商場、醫院……）就不會被打中；車內、防火毯可以減半。被炸的格子可能變成<b>熔岩格</b>，2 回合內不能通過。</li>
-        <li>💬 <b>對話</b>：遇到人可以按「對話」直接打字跟對方說話——安撫、威脅、送東西、提議交換（「我用繃帶換你的子彈」），打起來也可以「談判」停火。對方好感夠高就不會再攻擊你，但小心「背叛者」。野狗聽不懂人話，保全隊長不可能被說服。</li>
+        <li>💬 <b>對話</b>：遇到人可以按「對話」直接打字跟對方說話——安撫、威脅、送東西、提議交換（「我用繃帶換你的子彈」），打起來也可以「談判」停火。打起來以前說話不佔回合（每人每回合 2 句），戰鬥中談判會用掉這回合。對方好感夠高就不會再攻擊你，但小心「背叛者」。野狗聽不懂人話，保全隊長不可能被說服。</li>
         <li>🧱 <b>廢墟</b>：按「躲進廢墟」躲 1 回合，不會被發現、岩漿彈和火山灰都傷不到你。同一個廢墟要隔 3 回合才能再躲，10% 機率餘震崩塌（可能骨折，骨折就不能跑）。</li>
         <li>🥤💊 <b>販賣機</b>（車站、醫院）：只收金幣，偶爾會卡住或吃錢；拿近戰武器可以直接敲爛，但很大聲。🛒 <b>黑市</b>（中央車站、西町商圈、師範夜市）：用金幣或財物買裝備，也收購裝備，撤離前可以把槍賣掉換錢。</li>
         <li>📦 <b>空投</b>：第 12、24 回合各一次，地圖上<b>紫色框</b>是大概位置，走到附近會看到紅煙標出確切的格子。裡面一定有史詩以上的裝備，但其他倖存者也會去搶。</li>

@@ -25,11 +25,17 @@ function npc(g, type) {
 }
 const calm = (g) => { g.rng.random = () => 0.99; }; // 不會開打
 
-test("對話佔 1 回合，對方回話寫進紀錄；好感度依 attitude 改變", () => {
+test("打起來以前說話不佔回合，每人每回合最多 2 句；對方回話寫進紀錄；好感度依 attitude 改變", () => {
   const { g } = setup(); calm(g);
   const w = npc(g, "wanderer");
   g.act({ type: "talk", target: w.id, message: "別怕，我沒有惡意", reply: "……你、你是誰？", attitude: 1 });
-  assert.equal(g.turn, 2);
+  assert.equal(g.turn, 1);
+  g.act({ type: "talk", target: w.id, message: "我叫阿明", reply: "喔。", attitude: 0 });
+  assert.throws(() => g.act({ type: "talk", target: w.id, message: "還有", reply: "", attitude: 0 }), /不耐煩/);
+  g.act({ type: "rest" });
+  g.act({ type: "talk", target: w.id, message: "又是我", reply: "嗯。", attitude: 0 });
+  assert.equal(w.talkLog.length, 6);
+  w.talkLog = w.talkLog.slice(0, 2);
   assert.equal(w.mood, 1);
   assert.ok(g.log.some((l) => l.kind === "talk" && /你是誰/.test(l.text)));
   assert.equal(w.talkLog.length, 2);
@@ -67,6 +73,7 @@ test("戰鬥中談判：好感度到 1 就停火，休戰期間不會再打", ()
   g.startCombat(pk, p, false);
   assert.equal(p.combat, pk.id);
   g.act({ type: "talk", target: pk.id, message: "我把錶給你，放我走", reply: "早說嘛。", attitude: 2 });
+  assert.equal(g.turn, 2); // 戰鬥中談判會用掉這回合
   assert.equal(p.combat, null);
   assert.equal(pk.combat, null);
   assert.equal(g.fireChanceAt(pk, p), 0);
@@ -164,4 +171,10 @@ test("talkInfo 帶上個性、態度、雙方背包與對話紀錄", () => {
   assert.ok(info.npc.inventory.some((x) => x.id === "pistol"));
   assert.equal(info.player.inventory[0].value, 600);
   assert.ok(JSON.stringify(info).length < 5000);
+});
+
+test("鑰匙卡、信號彈在背包裡會顯示用途", () => {
+  const { g, p } = setup();
+  inv.add(p.inventory, "keycard", 1);
+  assert.match(g.view().player.inventory.find((x) => x.id === "keycard").hint, /中央車站地下月台/);
 });

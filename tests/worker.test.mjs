@@ -153,3 +153,30 @@ test("talk：扮演 NPC，態度夾在 −2～+2，台詞標記為不可信", as
   const empty = await worker.fetch(req("/talk", { message: "  ", context: {} }), ENV);
   assert.equal(empty.status, 400);
 });
+
+test("模型忙線（503）會自動重試，還是不行才換 FALLBACK_MODEL", async () => {
+  let calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(url);
+    if (calls.length < 3) return new Response(JSON.stringify({ error: { message: "high demand" } }), { status: 503 });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"text":"灰"}' }] } }] }), { status: 200 });
+  };
+  const env = { ...ENV, RETRY_DELAY_MS: "1" };
+  const r = await worker.fetch(req("/narrate", { context: {}, events: ["休息"] }), env);
+  assert.equal(r.status, 200);
+  assert.equal(calls.length, 3);
+  calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(url);
+    if (!url.includes("backup-model")) return new Response("{}", { status: 503 });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"text":"灰"}' }] } }] }), { status: 200 });
+  };
+  const r2 = await worker.fetch(req("/narrate", { context: {}, events: ["休息"] }), { ...env, FALLBACK_MODEL: "backup-model" });
+  assert.equal(r2.status, 200);
+  assert.equal(calls.length, 4);
+  mockLLM("", 400); // 400 這種設定錯誤不重試
+  calls = 0;
+  const f = globalThis.fetch; globalThis.fetch = async (...a) => { calls++; return f(...a); };
+  assert.equal((await worker.fetch(req("/narrate", { context: {}, events: ["休息"] }), env)).status, 502);
+  assert.equal(calls, 1);
+});

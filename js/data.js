@@ -1050,6 +1050,7 @@
       },
       {
         "id": "keycard",
+        "hint": "中央車站地下月台（C3）撤離要用，用完就沒了",
         "name": "鑰匙卡",
         "category": "key",
         "rarity": "epic",
@@ -1064,6 +1065,7 @@
       },
       {
         "id": "flare",
+        "hint": "第 20 回合後到雲頂大樓（G5）頂樓叫直升機撤離要用",
         "name": "信號彈",
         "category": "key",
         "rarity": "epic",
@@ -2070,6 +2072,7 @@
         "ceasefire_at": 1,
         "hostile_at": -3,
         "truce_turns": 2,
+        "per_turn": 2,
         "fire_per_mood": 0.15,
         "mute": [
           "dogs"
