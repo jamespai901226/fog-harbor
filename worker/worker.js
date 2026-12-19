@@ -42,7 +42,7 @@ const PARSE_SYSTEM = `你是文字生存遊戲《霧港撤離》的「行動解�
 - 玩家想躲起來、埋伏、觀察、等待 → "wait"（在撤離點等船則用 "extract"）。
 - 想攻擊、開槍、偷襲某人 → "attack"，target 用 people 裡的 id；只有一個人時可以省略 target。
 - 戰鬥中（in_combat 不是 null）想跑、閃人 → "flee"。
-- 想交談、交易、偷東西 → 這個版本還做不到，輸出 {"type":"none"}。
+- 想交談、跟人交易、偷東西 → 這個版本還做不到，輸出 {"type":"none"}（黑市買賣請玩家用畫面上的按鈕）。
 - 「往北跑」用 mode "run"；在車上一律用 mode "vehicle"；其他情況 "walk"。
 - reply：一句繁體中文（20 字以內），說明你把這句話理解成什麼，或為什麼做不到。
 
@@ -59,6 +59,10 @@ const PARSE_SYSTEM = `你是文字生存遊戲《霧港撤離》的「行動解�
 {"type":"enter_vehicle"}             上車
 {"type":"exit_vehicle"}              下車
 {"type":"skill"}                     使用職業技能
+{"type":"open_airdrop"}              撬開這裡的空投箱（here 裡有「空投箱」時）
+{"type":"hide_ruin"}                 躲進廢墟 1 回合（here 裡有「廢墟」時；玩家說躲進廢墟、鑽進瓦礫堆）
+{"type":"vend"}                      投幣買販賣機（here 裡有販賣機時）
+{"type":"smash_vending"}             敲爛販賣機
 {"type":"attack","target":"..."}     攻擊 people 裡的某個人
 {"type":"flee"}                      戰鬥中逃跑
 {"type":"load","item_id":"...","qty":10}  把子彈裝進背包裡的槍（qty 可省略＝裝滿）

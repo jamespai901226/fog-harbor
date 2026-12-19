@@ -235,3 +235,12 @@ button.unlock { margin-left: .4em; border-color: #9fe8ff; color: #9fe8ff; }
 .alert { margin: .4rem 0; padding: .45rem .7rem; border-radius: 6px; background: #3a1418; border: 1px solid var(--danger); color: #ffd0d4; font-size: .92rem; }
 .alert.safe { background: #15281c; border-color: var(--ok); color: #c9f5d5; }
 .alert.drop { background: #261a36; border-color: #be78ff; color: #ecdcff; display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+
+/* v0.9：廢墟、販賣機、黑市 */
+.alert.feature { background: #1d1a24; border-color: #5a4f68; color: var(--text); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .4rem; }
+details.market { margin: .4rem 0; background: #17131a; border: 1px solid #6b5a2a; border-radius: 6px; padding: .3rem .6rem; }
+details.market summary { cursor: pointer; color: #ffd98a; }
+.market-cols { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .4rem; }
+.market-cols h4 { margin: .2rem 0 .3rem; font-size: .8rem; color: var(--muted); }
+.market-cols .price { color: var(--accent); font-family: var(--mono); font-size: .85rem; }
+.market-cols .list { max-height: 220px; overflow-y: auto; }

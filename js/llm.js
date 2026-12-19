@@ -4,7 +4,8 @@
   "use strict";
   const DIR_NAMES = { N: "北", S: "南", E: "東", W: "西" };
   const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
-  const SIMPLE = ["search", "search_all", "rest", "wait", "extract", "enter_vehicle", "exit_vehicle", "skill"];
+  const SIMPLE = ["search", "search_all", "rest", "wait", "extract", "enter_vehicle", "exit_vehicle", "skill",
+    "open_airdrop", "hide_ruin", "vend", "smash_vending"];
   const OVERRIDE_KEY = "fogharbor.llmEndpoint";
 
   const store = () => (typeof localStorage !== "undefined" ? localStorage : null);
@@ -55,6 +56,8 @@
       vehicle_here: loc.vehicles.filter((x) => !x.occupied).map((x) => x.name),
       can_run: p.canRun, extraction_here: loc.extraction ? loc.extraction.name : null,
       skill: p.skill.used ? null : p.skill.name,
+      here: [loc.name + "（" + loc.label + "）", v.ruin ? "廢墟（可以躲 1 回合）" : null, v.vending && !v.vending.broken ? v.vending.name : null,
+        v.market ? "黑市商人" : null, v.airdropHere ? "空投箱" : null].filter(Boolean),
       available_directions: dirs,
       inventory: p.inventory.map((i) => ({ id: i.id, name: i.name, qty: i.qty, ...(i.weapon && i.weapon.mag ? { loaded: i.weapon.loaded, mag: i.weapon.mag } : {}) })),
       people: v.people.map((o) => ({ id: o.id, name: o.name, label: o.label })),

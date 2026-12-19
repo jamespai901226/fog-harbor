@@ -208,6 +208,7 @@
 
   // ------------------------------------------------------------------ 戰場
   function renderRaid() {
+    S.marketOpen = !!document.querySelector("#location details.market[open]");
     const r = S.game.view(), p = r.player, z = r.zone;
     $("topinfo").innerHTML = `
       ${LLM.enabled() ? `<span class="pill">AI 敘事</span>` : ""}
@@ -248,7 +249,8 @@
       const dropHere = r.airdrops.some((d) => d.x === c.x && d.y === c.y);
       const ex = extractAt[`${c.x},${c.y}`];
       const vs = r.knownVehicles.filter((v) => v.x === c.x && v.y === c.y);
-      const icons = (lava ? "🌋" : "") + (dropHere ? "📦" : "") + (ex ? EXTRACT_ICON[ex.id] || "⛴" : "") + (isFinal(c) ? "★" : "") + (c.corpse ? "💀" : "") + vs.map((v) => VEHICLE_ICON[v.type] || "🚗").join("");
+      const feat = r.cellFeatures.find((f) => f.x === c.x && f.y === c.y);
+      const icons = (lava ? "🌋" : "") + (dropHere ? "📦" : "") + (feat?.market ? "🛒" : "") + (feat?.vending || "") + (ex ? EXTRACT_ICON[ex.id] || "⛴" : "") + (isFinal(c) ? "★" : "") + (c.corpse ? "💀" : "") + vs.map((v) => VEHICLE_ICON[v.type] || "🚗").join("");
       const seen = r.intuition[`${c.x},${c.y}`];
       const tip = [`${c.coord} ${c.name}`, c.label, rc ? `點一下：${rc.label}` : "", ex ? `撤離點：${ex.name}（${ex.requirement}）${ex.open ? "" : "【已關閉】"}` : "",
         vs.length ? `載具：${vs.map((v) => v.name).join("、")}` : "",
@@ -281,6 +283,8 @@
       ${p.vehicle ? `<div class="stat-row vehicle-on"><span>🚗 駕駛中：${esc(p.vehicle.name)}　${p.vehicle.fuel !== null ? `油 ${p.vehicle.fuel}/${p.vehicle.fuelMax}` : "免油"}</span>
         <button class="mini" data-exit="1" ${r.combat ? "disabled" : ""}>下車</button></div>` : ""}
       ${p.oxygenTurns ? `<div class="stat-row"><span>氧氣</span><span>${p.oxygenTurns} 回合</span></div>` : ""}
+      ${p.fractured ? `<div class="stat-row bleed"><span>🦴 骨折</span><span>不能跑，軍用醫療箱可治</span></div>` : ""}
+      ${p.inRuin ? `<div class="stat-row vehicle-on"><span>🧱 躲在廢墟裡</span><span>不會被發現，下回合自動出來</span></div>` : ""}
       ${p.bleeding ? `<div class="stat-row bleed"><span>🩸 流血中</span><span>每回合 −4，用繃帶止血</span></div>` : ""}
       <div class="weapon-line">🗡 ${esc(p.weapon.name)}${p.weapon.loaded != null ? `（彈匣 ${p.weapon.loaded}/${p.weapon.mag}）` : ""}${p.weapon.auto ? " <span class=\"muted\">自動</span>" : ""}
         ${p.weapon.bash ? `<span class="warn">（沒裝子彈，只能拿來敲）</span>` : ""}</div>
@@ -294,6 +298,16 @@
     $("location").innerHTML = `<h2><span class="coord">${loc.coord}</span> ${esc(loc.name)} <span class="muted small">${esc(loc.label)}｜可搜 ${loc.searchesLeft}/${loc.searchLimit}</span></h2>
       <div class="desc-box">${esc(loc.description)}</div>
       ${r.playerInBomb ? `<div class="alert ${r.playerIndoor ? "safe" : ""}">${r.playerIndoor ? "🏠 你在岩漿彈紅區裡，但待在室內可以躲過。" : "🌋 下回合岩漿彈會落在這裡！快離開紅區或躲進室內（車站、商場、醫院……）。"}</div>` : ""}
+      ${r.ruin ? `<div class="alert feature">🧱 廢墟：躲 1 回合，不會被發現、岩漿彈和火山灰都傷不到你（10% 機率餘震崩塌）。
+        ${r.ruin.canHide ? `<button data-hide-ruin="1">躲進廢墟（1 回合）</button>` : p.inRuin ? "" : `<span class="muted">${r.ruin.cooldown ? `還要 ${r.ruin.cooldown} 回合才能再躲` : "現在不能躲"}</span>`}</div>` : ""}
+      ${r.vending ? `<div class="alert feature">${r.vending.icon} ${esc(r.vending.name)}${r.vending.broken ? "（已經被敲爛了）" : `：${r.vending.price} 金幣一次，只收金幣。
+        <span class="row"><button data-vend="1" ${r.combat || p.gold < r.vending.price ? "disabled" : ""}>投幣（${r.vending.price} 金幣）</button>
+        <button data-smash="1" ${r.combat || !r.vending.hasMelee ? "disabled" : ""} title="需要近戰武器；噪音很大">敲爛它</button></span>`}</div>` : ""}
+      ${r.market ? `<details class="market"><summary>🛒 黑市商人（買賣不佔回合）｜你可付款的金幣＋財物：${r.market.wealth}</summary>
+        <div class="market-cols"><div><h4>買（原價 150%，可用財物付款、會找零）</h4><ul class="list">${r.market.stock.map((m) =>
+          `<li><span class="name">${esc(m.name)}${m.qty > 1 ? `（${m.qty} 發）` : ""}</span><span class="price">${m.price}</span><button data-mbuy="${m.id}" ${r.market.wealth < m.price ? "disabled" : ""}>買</button></li>`).join("")}</ul></div>
+        <div><h4>賣（價值 40%，只收裝備）</h4><ul class="list">${r.market.sell.map((m) =>
+          `<li><span class="name">${esc(m.name)}</span><span class="price">${m.each * m.unit}</span><button data-msell="${m.id}" data-unit="${m.unit}">賣${m.unit > 1 ? "一匣" : ""}</button></li>`).join("") || `<li class="muted">沒有可以賣的裝備</li>`}</ul></div></div></details>` : ""}
       ${r.airdropHere ? `<div class="alert drop">📦 空投箱就在這裡！<button data-open-drop="1" ${r.combat ? "disabled" : ""}>撬開空投（1 回合）</button></div>` : ""}
       ${loc.extraction ? `<p>🚩 撤離點：<b>${esc(loc.extraction.name)}</b>（${esc(loc.extraction.requirement)}）${p.extractProgress ? `｜等待中 ${p.extractProgress}` : ""}</p>` : ""}
       ${loc.corpses.length ? `<p class="muted">💀 這裡有 ${loc.corpses.length} 具屍體。</p>` : ""}
@@ -302,6 +316,8 @@
       <h3>地上（拾取不佔回合）</h3>
       <ul class="list">${loc.ground.map((g) => `<li><span class="name r-${g.rarity}">${esc(g.name)} ×${g.qty}</span>
         ${g.capacity ? `<span class="tag">${g.capacity} 格</span>` : g.caliber ? `<span class="tag">${esc(g.caliber)}</span>` : ""}<span class="muted">${g.weight}kg</span><button data-pick="${g.id}">${g.capacity ? "換上" : "拾取"}</button></li>`).join("") || `<li class="muted">沒有東西</li>`}</ul>`;
+
+    if (S.marketOpen) document.querySelector("#location details.market")?.setAttribute("open", "");
 
     // 背包
     $("inventory").innerHTML = `<h2>背包 <span class="muted small">💰 ${p.gold}</span></h2>
@@ -467,6 +483,12 @@
   $("raid").addEventListener("click", (e) => {
     const { pick, use, drop, attack, flee, load, unload, equip, enter, exit, openDrop } = e.target.dataset;
     if (openDrop) act({ type: "open_airdrop" });
+    const ds = e.target.dataset;
+    if (ds.hideRuin) act({ type: "hide_ruin" });
+    if (ds.vend) act({ type: "vend" });
+    if (ds.smash) act({ type: "smash_vending" });
+    if (ds.mbuy) play((g) => g.marketBuy(ds.mbuy));
+    if (ds.msell) play((g) => g.marketSell(ds.msell, Number(ds.unit) || 1));
     if (enter) act({ type: "enter_vehicle", vehicle_id: enter });
     if (exit) act({ type: "exit_vehicle" });
     if (attack) act({ type: "attack", target: attack });
@@ -539,6 +561,8 @@
         <li>撤離點（站上去按 <kbd>E</kbd>）：⛵ 舊港碼頭（無條件）、✈ 北郊機場（300 金幣）、🚇 中央車站（鑰匙卡）、⛴ 南岸渡口（連續等 2 回合）、🚁 雲頂大樓（第 20 回合後＋信號彈）。</li>
         <li>撤離點被火山灰蓋住就關閉。第 26 回合會公布 ★ <b>最終撤離點</b>。</li>
         <li>🌋 <b>岩漿彈</b>：第 8 回合起每 5 回合一次，前一回合會公告 2×2 的<b>紅區</b>。待在紅區外，或躲進室內（車站、商場、醫院……）就不會被打中；車內、防火毯可以減半。被炸的格子可能變成<b>熔岩格</b>，2 回合內不能通過。</li>
+        <li>🧱 <b>廢墟</b>：按「躲進廢墟」躲 1 回合，不會被發現、岩漿彈和火山灰都傷不到你。同一個廢墟要隔 3 回合才能再躲，10% 機率餘震崩塌（可能骨折，骨折就不能跑）。</li>
+        <li>🥤💊 <b>販賣機</b>（車站、醫院）：只收金幣，偶爾會卡住或吃錢；拿近戰武器可以直接敲爛，但很大聲。🛒 <b>黑市</b>（中央車站、西町商圈、師範夜市）：用金幣或財物買裝備，也收購裝備，撤離前可以把槍賣掉換錢。</li>
         <li>📦 <b>空投</b>：第 12、24 回合各一次，地圖上<b>紫色框</b>是大概位置，走到附近會看到紅煙標出確切的格子。裡面一定有史詩以上的裝備，但其他倖存者也會去搶。</li>
       </ul>`],
     ["遭遇：觀察與聲音", `

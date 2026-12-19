@@ -227,6 +227,9 @@
         const name = d.map.cells[y][x], type = d.map.location_types[name];
         const draws = Array.from({ length: d.map.types[type].search_limit }, () => drawSearch(g.rng, type));
         g.cells[key(x, y)] = { x, y, name, type, draws, searched: 0, ground: [], corpses: [] };
+        const vend = Object.entries(d.settings.vending).find(([, v]) => v.where && v.where.includes(type));
+        if (vend) g.cells[key(x, y)].vending = { type: vend[0], broken: false };
+        if (d.settings.blackmarket.locations.includes(name)) g.cells[key(x, y)].market = true;
       }
       const f = g.rng.choice(Object.values(g.cells).filter((c) => c.type !== "ruin"));
       g.final = [f.x, f.y];
@@ -402,7 +405,7 @@
     weightLimit(a) { return a.vehicleId ? this.vcfg(a).weight_limit : D().vehicles.on_foot.weight_limit; }
     moveSteps(a) {
       if (a.vehicleId) return this.vcfg(a).steps;
-      return this.weightOf(a) <= D().vehicles.on_foot.run.max_weight && a.stamina > 0 ? 2 : 1;
+      return this.weightOf(a) <= D().vehicles.on_foot.run.max_weight && a.stamina > 0 && !a.fractured ? 2 : 1;
     }
     covered(x, y) { return zone.covered(this.squares, this.turn, x, y); }
     isLava(x, y) { const c = this.cell(x, y); return !!c && (c.lavaUntil || 0) > this.turn; }
@@ -502,6 +505,9 @@
         move: () => this.move(p, action.direction, action.mode || "walk", action.steps),
         search: () => this.search(p),
         open_airdrop: () => this.openAirdrop(p),
+        hide_ruin: () => this.hideInRuin(p),
+        vend: () => this.vend(p),
+        smash_vending: () => this.smashVending(p),
         rest: () => this.rest(p),
         use: () => this.useItem(p, action.item_id),
         extract: () => this.extract(p),
@@ -521,6 +527,7 @@
     }
 
     beginTurn(p, type) {
+      this.leaveRuin(p);
       if (type !== "extract") { p.extractPoint = null; p.extractProgress = 0; }
       for (const a of Object.values(this.actors)) a.noise = null;
       p.hidden = false; p.observing = false;
@@ -644,6 +651,8 @@
         fuelCost = cfg.fuel_per_turn * (passive.fuel_multiplier ?? 1);
         if (v.fuel != null && v.fuel < fuelCost) throw new ActionError(`${cfg.name}沒油了。`);
         label = cfg.name;
+      } else if (mode === "run" && a.fractured) {
+        throw new ActionError("你骨折了，沒辦法跑（軍用醫療箱可以治好）。");
       } else if (mode === "run") {
         if (weight > foot.run.max_weight) throw new ActionError(`負重超過 ${foot.run.max_weight}kg，跑不動。`);
         if (a.stamina <= 0) throw new ActionError("體力耗盡，沒辦法跑。");
@@ -758,10 +767,11 @@
         this.say(`替${cfg.name}加油，油量 ${v.fuel}／${cfg.fuel_max}。`);
         return;
       }
-      if (!("heal" in eff || "stamina" in eff || "oxygen_turns" in eff || eff.stop_bleed)) throw new ActionError(`${it.name}現在不能使用。`);
+      if (!("heal" in eff || "stamina" in eff || "oxygen_turns" in eff || eff.stop_bleed || eff.cure_fracture)) throw new ActionError(`${it.name}現在不能使用。`);
       inv.remove(a.inventory, id, 1);
       const parts = [];
       if ("heal" in eff) { a.hp = Math.min(a.maxHp, a.hp + eff.heal); parts.push(`HP ${a.hp}`); }
+      if (eff.cure_fracture && a.fractured) { a.fractured = false; parts.push("骨折治好了"); }
       if (eff.stop_bleed && a.bleeding) { a.bleeding = false; parts.push("止血了"); }
       if ("stamina" in eff) { a.stamina = Math.min(maxSt, a.stamina + eff.stamina); parts.push(`體力 ${a.stamina}`); }
       if ("oxygen_turns" in eff) { a.oxygenTurns = eff.oxygen_turns; parts.push(`${eff.oxygen_turns} 回合內火山灰傷害減半`); }
@@ -884,7 +894,13 @@
           if (a.status !== "alive" || b.status !== "alive") continue;
           if (a.combat || b.combat) continue;
           if (a.kind === "npc" && b.kind === "npc") continue;
-          const ab = this.detects(a, b), ba = this.detects(b, a);
+          if (!!a.inRuin !== !!b.inRuin) continue; // 一個躲在廢墟裡：看不到彼此
+          const close = a.inRuin && b.inRuin;
+          if (close) {
+            a.closeTurn = b.closeTurn = this.turn;
+            if (a.isPlayer || b.isPlayer) this.say(`你和${(a.isPlayer ? b : a).name}同時躲進了同一個廢墟，在狹小的空間裡撞個正著！`, "danger");
+          }
+          const ab = close || this.detects(a, b), ba = close || this.detects(b, a);
           if (a.isPlayer || b.isPlayer) { this.playerEncounter(a.isPlayer ? b : a, a.isPlayer ? ab : ba, a.isPlayer ? ba : ab); continue; }
           // AI 之間：同一對人只在第一次碰面時決定要不要開打
           const pair = [a.id, b.id].sort().join("|");
@@ -968,7 +984,8 @@
       a.stamina = Math.max(0, a.stamina - c.stamina_cost);
       a.noise = { level: 3, label: w.gun ? "槍聲" : "打鬥聲" };
       const passive = a.profession ? D().professions[a.profession].passive : {};
-      let hitChance = w.hit + (ambush ? c.ambush_hit : 0) + (b.hidden ? c.hidden_target_hit : 0)
+      const closeBonus = a.closeTurn === this.turn && (!w.gun || w.id === "shotgun") ? D().settings.ruin.close_hit_bonus : 0;
+      let hitChance = w.hit + closeBonus + (ambush ? c.ambush_hit : 0) + (b.hidden ? c.hidden_target_hit : 0)
         + (a.stamina <= 0 ? c.no_stamina_hit : 0) + (w.id === "pistol" ? passive.pistol_hit_bonus || 0 : 0);
       if (b.vehicleId) hitChance += c.vehicle_target_hit - (this.vcfg(b).evasion || 0);
       hitChance = clamp(hitChance, 0.05, 0.95);
@@ -1083,6 +1100,9 @@
         const half = Math.floor(target.size / 2);
         return this.botStepToward(b, [target.x0 + half, target.y0 + half]);
       }
+      this.leaveRuin(b);
+      // 在廢墟格遇到岩漿彈或火山灰：躲進廢墟
+      if (this.canHideHere(b) && (this.inBomb(b.x, b.y) || this.covered(b.x, b.y))) return this.hideInRuin(b);
       // 站在下回合要轟炸的紅區（而且不在室內）就先離開
       if (this.inBomb(b.x, b.y) && !D().map.types[this.cell(b.x, b.y).type].indoor) {
         const out = Object.values(DIRS).map(([dx, dy]) => [b.x + dx, b.y + dy])
@@ -1190,7 +1210,7 @@
           if (a.isPlayer) this.say(`傷口還在流血：−${c.bleed_damage} HP（剩 ${Math.max(a.hp, 0)}）。用繃帶可以止血。`, "danger");
           if (a.hp <= 0) { this.kill(a, "失血過多"); if (this.over) return; continue; }
         }
-        if (!dmg || !this.covered(a.x, a.y)) continue;
+        if (!dmg || !this.covered(a.x, a.y) || a.inRuin) continue;
         const reduction = Math.max(0, ...a.inventory.map((s) => effects(s.item_id).ash_reduction || 0));
         const taken = Math.max(1, Math.round(dmg * (1 - reduction) * (a.oxygenTurns > 0 ? 0.5 : 1)));
         a.hp -= taken;
@@ -1223,6 +1243,139 @@
       }
     }
 
+    // ------------------------------------------------ 廢墟躲藏
+    canHideHere(a) {
+      const c = this.cell(a.x, a.y);
+      return c.type === "ruin" && !a.inRuin && !a.vehicleId && !a.combat && (a.ruinCooldown?.[key(a.x, a.y)] || 0) <= this.turn;
+    }
+
+    /** 躲進廢墟：只能待 1 回合。期間不會被發現、免疫岩漿彈與火山灰；10% 機率餘震崩塌。 */
+    hideInRuin(a) {
+      const c = this.cell(a.x, a.y), r = D().settings.ruin;
+      if (c.type !== "ruin") throw new ActionError("這裡不是廢墟，沒地方躲。");
+      if (a.vehicleId) throw new ActionError("先下車才能躲進廢墟。");
+      const until = a.ruinCooldown?.[key(a.x, a.y)] || 0;
+      if (until > this.turn) throw new ActionError(`這個廢墟剛躲過，還要等 ${until - this.turn} 回合才能再躲。`);
+      a.inRuin = key(a.x, a.y);
+      if (a.isPlayer) this.say(`你鑽進${c.name}的瓦礫堆裡躲起來（只能待 1 回合）。`);
+      if (this.rng.random() < r.aftershock) {
+        a.hp -= r.damage;
+        const broke = this.rng.random() < r.fracture;
+        if (broke) a.fractured = true;
+        if (a.isPlayer) this.say(`餘震！天花板崩塌下來：−${r.damage} HP${broke ? "，你骨折了，沒辦法跑" : ""}。`, "danger");
+        if (a.hp <= 0) this.kill(a, "被崩塌的廢墟壓死");
+      }
+    }
+
+    leaveRuin(a) {
+      if (!a.inRuin) return;
+      a.ruinCooldown = a.ruinCooldown || {};
+      a.ruinCooldown[a.inRuin] = this.turn + D().settings.ruin.cooldown;
+      a.inRuin = false;
+      if (a.isPlayer) this.say("你從廢墟裡爬了出來。");
+    }
+
+    // ------------------------------------------------ 販賣機
+    vending(a) {
+      const c = this.cell(a.x, a.y);
+      if (!c.vending) throw new ActionError("這裡沒有販賣機。");
+      if (c.vending.broken) throw new ActionError("這台販賣機已經被敲爛了。");
+      return { c, cfg: D().settings.vending[c.vending.type] };
+    }
+    vendItem(cfg) {
+      for (const [id, chance] of Object.entries(cfg.bonus || {})) if (this.rng.random() < chance) return id;
+      return this.rng.choice(cfg.items);
+    }
+
+    /** 投幣：80% 正常、10% 卡住、5% 掉兩個、5% 吃錢。只收金幣。 */
+    vend(a) {
+      const { c, cfg } = this.vending(a);
+      if (inv.count(a.inventory, "gold") < cfg.price) throw new ActionError(`${cfg.name}要 ${cfg.price} 金幣，你的金幣不夠。`);
+      inv.remove(a.inventory, "gold", cfg.price);
+      const roll = this.rng.weighted(D().settings.vending.outcomes);
+      const got = roll === "normal" ? [this.vendItem(cfg)] : roll === "double" ? [this.vendItem(cfg), this.vendItem(cfg)] : [];
+      for (const id of got) inv.add(c.ground, id, 1);
+      const msg = { normal: `掉出了${item(got[0] || "water").name}。`, double: `機器故障，一次掉出兩樣：${got.map((id) => item(id).name).join("、")}！`,
+        stuck: "東西卡在出貨口，怎麼搖都掉不下來……", eat: "機器把錢吃掉了，什麼都沒掉出來。" }[roll];
+      if (a.isPlayer) this.say(`你投了 ${cfg.price} 金幣到${cfg.name}：${msg}`, got.length ? "loot" : "info");
+      return roll;
+    }
+
+    /** 敲爛販賣機：需要近戰武器，噪音很大，拿到 2～4 樣東西，之後就不能用了。 */
+    smashVending(a) {
+      const { c, cfg } = this.vending(a);
+      const melee = a.inventory.find((s) => { const w = item(s.item_id).effects?.weapon; return w && !w.ammo; });
+      if (!melee) throw new ActionError("要有近戰武器（鐵管、棒球棍、消防斧……）才敲得爛販賣機。");
+      const sm = D().settings.vending.smash;
+      c.vending.broken = true;
+      a.noise = { level: sm.noise, label: "金屬被敲爛的巨響" };
+      const got = Array.from({ length: this.rng.int(sm.items[0], sm.items[1]) }, () => this.vendItem(cfg));
+      for (const id of got) inv.add(c.ground, id, 1);
+      if (a.isPlayer) this.say(`你用${item(melee.item_id).name}敲爛了${cfg.name}（很大聲！）：掉出 ${got.map((id) => item(id).name).join("、")}。`, "loot");
+    }
+
+    // ------------------------------------------------ 黑市商人（不佔回合）
+    marketHere() {
+      const c = this.cell(this.player.x, this.player.y);
+      if (!c.market) throw new ActionError("這裡沒有黑市商人。");
+      if (this.player.combat) throw new ActionError("打仗中，商人早就躲起來了。");
+      return c;
+    }
+    marketPrice(id) {
+      const bm = D().settings.blackmarket, shop = D().shop.find((e) => e.id === id);
+      const base = shop ? shop.price : item(id).value * (item(id).effects?.rounds || 1);
+      return Math.ceil(base * bm.buy_markup);
+    }
+    marketQty(id) { const shop = D().shop.find((e) => e.id === id); return shop?.qty || item(id).effects?.rounds || 1; }
+    /** 身上可以拿來付款的總值（金幣＋財物；鑽石不收）。 */
+    wealth(a) {
+      return a.inventory.reduce((n, s) => n + (s.item_id === "gold" ? s.qty : item(s.item_id).category === "valuable" ? item(s.item_id).value * s.qty : 0), 0);
+    }
+
+    /** 向黑市買：價格是原價 150%，先付金幣，不夠再用財物（從便宜的開始），多的找金幣。 */
+    marketBuy(id) {
+      this.marketHere();
+      const p = this.player, bm = D().settings.blackmarket;
+      if (!bm.stock.includes(id)) throw new ActionError("黑市沒有賣這個。");
+      const price = this.marketPrice(id), qty = this.marketQty(id);
+      if (this.wealth(p) < price) throw new ActionError(`要 ${price} 金幣（可以用財物抵），你身上的金幣和財物加起來不夠。`);
+      if (!inv.fits(p, id, qty)) throw new ActionError("背包放不下。");
+      let due = price;
+      const paid = [];
+      const gold = Math.min(inv.count(p.inventory, "gold"), due);
+      if (gold) { inv.remove(p.inventory, "gold", gold); due -= gold; paid.push(`${gold} 金幣`); }
+      const vals = p.inventory.filter((s) => item(s.item_id).category === "valuable" && s.item_id !== "gold")
+        .sort((x, y) => item(x.item_id).value - item(y.item_id).value);
+      for (const s of vals) {
+        while (due > 0 && inv.count(p.inventory, s.item_id)) {
+          inv.remove(p.inventory, s.item_id, 1); due -= item(s.item_id).value; paid.push(item(s.item_id).name);
+        }
+        if (due <= 0) break;
+      }
+      inv.add(p.inventory, id, qty);
+      if (due < 0) inv.add(p.inventory, "gold", -due);
+      this.say(`向黑市商人買了${item(id).name}${qty > 1 ? ` ×${qty}` : ""}，付出 ${paid.join("、")}${due < 0 ? `，找回 ${-due} 金幣` : ""}。`, "loot");
+    }
+
+    /** 賣給黑市：裝備以價值 40% 換金幣（財物、金幣、鑽石不收）。 */
+    marketSell(id, qty = null) {
+      this.marketHere();
+      const p = this.player, it = item(id);
+      if (["valuable", "diamond"].includes(it.category)) throw new ActionError("黑市只收裝備，財物請帶回安全屋。");
+      const have = inv.count(p.inventory, id);
+      if (!have) throw new ActionError("你身上沒有這個東西。");
+      const n = qty == null ? have : Math.min(qty, have);
+      const gold = Math.max(1, Math.floor(it.value * n * D().settings.blackmarket.sell_ratio));
+      inv.remove(p.inventory, id, n);
+      if (!inv.count(p.inventory, id)) {
+        const loaded = p.loaded[id];
+        if (loaded) { inv.add(p.inventory, it.effects.weapon.ammo, loaded); delete p.loaded[id]; } // 先把子彈退出來
+        if (p.weapon === id) p.weapon = null;
+      }
+      inv.add(p.inventory, "gold", gold);
+      this.say(`把${it.name}${n > 1 ? ` ×${n}` : ""}賣給黑市商人，換到 ${gold} 金幣。`, "loot");
+    }
+
     // ------------------------------------------------ 岩漿轟炸區與空投
     /** 每回合開始時：落下已公告的岩漿彈、公告下一次紅區、投放空投。 */
     worldEvents() {
@@ -1252,6 +1405,7 @@
       for (const a of Object.values(this.actors)) {
         if (a.status !== "alive" || !contains(z, a.x, a.y)) continue;
         const me = a.isPlayer, see = me || this.sameCell(a, p);
+        if (a.inRuin) { if (me) this.say("你縮在廢墟的瓦礫堆裡，岩漿彈從頭頂掠過。", "success"); continue; }
         if (D().map.types[this.cell(a.x, a.y).type].indoor) {
           if (me) this.say("你躲在室內，岩漿彈砸在屋頂上，沒有受傷。", "success");
           continue;
@@ -1420,7 +1574,8 @@
           stamina: p.stamina, maxStamina: d.settings.player.stamina,
           professionName: prof.name, passive: prof.passive_text, skill: { ...prof.skill, used: p.skillUsed },
           weight, weightLimit: this.weightLimit(p),
-          canRun: weight <= d.vehicles.on_foot.run.max_weight && p.stamina > 0 && !veh,
+          canRun: weight <= d.vehicles.on_foot.run.max_weight && p.stamina > 0 && !veh && !p.fractured,
+          fractured: !!p.fractured, inRuin: !!p.inRuin,
           slotsUsed: inv.slotsUsed(p.inventory), capacity: inv.capacity(p),
           backpack: p.backpack ? { id: p.backpack, name: item(p.backpack).name, capacity: inv.capacity(p), weight: item(p.backpack).weight } : null,
           inventory: p.inventory.map((s) => itemView(s, true)), vehicle: veh ? vehView(veh) : null,
@@ -1457,6 +1612,18 @@
         lava: Object.values(this.cells).filter((x) => (x.lavaUntil || 0) > this.turn).map((x) => ({ x: x.x, y: x.y, until: x.lavaUntil })),
         airdrops: (this.airdrops || []).filter((x) => !x.opened).map((x) => ({ area: x.area, turn: x.turn, ...(x.known ? { x: x.x, y: x.y } : {}) })),
         airdropHere: !!this.airdropAt(p.x, p.y),
+        ruin: c.type === "ruin" ? { canHide: this.canHideHere(p), cooldown: Math.max(0, (p.ruinCooldown?.[key(p.x, p.y)] || 0) - this.turn) } : null,
+        vending: c.vending ? { ...d.settings.vending[c.vending.type], broken: c.vending.broken,
+          hasMelee: p.inventory.some((s) => { const w = item(s.item_id).effects?.weapon; return w && !w.ammo; }) } : null,
+        market: c.market && !p.combat ? {
+          wealth: this.wealth(p),
+          stock: d.settings.blackmarket.stock.map((id) => ({ id, name: item(id).name, price: this.marketPrice(id), qty: this.marketQty(id) })),
+          sell: p.inventory.filter((s) => !["valuable", "diamond"].includes(item(s.item_id).category))
+            .map((s) => ({ id: s.item_id, name: item(s.item_id).name, qty: s.qty, each: Math.max(1, Math.floor(item(s.item_id).value * D().settings.blackmarket.sell_ratio)),
+              unit: item(s.item_id).category === "ammo" ? item(s.item_id).effects.rounds : 1 })),
+        } : null,
+        cellFeatures: Object.values(this.cells).filter((x) => x.vending || x.market)
+          .map((x) => ({ x: x.x, y: x.y, vending: x.vending ? (x.vending.broken ? null : d.settings.vending[x.vending.type].icon) : null, market: !!x.market })),
         knownVehicles: Object.keys(this.knownVehicles || {}).map((id) => this.vehicles[id])
           .filter((v) => v && v.id !== p.vehicleId).map((v) => ({ x: v.x, y: v.y, type: v.type, name: d.vehicles.vehicles[v.type].name })),
         log: this.log.slice(-100),
@@ -1464,7 +1631,7 @@
     }
   }
 
-  Game.VERSION = 6;
+  Game.VERSION = 7;
   Game.coord = coord; // 存檔格式版本：改了遊戲狀態結構就加一，舊的進行中場次會被丟掉
   root.FH = { Game, ActionError, RNG, inv, zone, generateSquares, contains, item, drawCard, drawSearch };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -888,7 +888,8 @@
         ],
         "effects": {
           "heal": 80,
-          "stop_bleed": true
+          "stop_bleed": true,
+          "cure_fracture": true
         }
       },
       {
@@ -1972,6 +1973,82 @@
           "bot_interest": 0.5,
           "bot_range": 4
         }
+      },
+      "ruin": {
+        "aftershock": 0.1,
+        "damage": 15,
+        "fracture": 0.3,
+        "cooldown": 3,
+        "close_hit_bonus": 0.2
+      },
+      "vending": {
+        "drink": {
+          "name": "飲料販賣機",
+          "price": 10,
+          "where": [
+            "station"
+          ],
+          "items": [
+            "water",
+            "energy_drink",
+            "canned_food"
+          ],
+          "icon": "🥤"
+        },
+        "medical": {
+          "name": "醫療販賣機",
+          "price": 50,
+          "where": [
+            "hospital"
+          ],
+          "items": [
+            "bandage"
+          ],
+          "bonus": {
+            "first_aid": 0.3
+          },
+          "icon": "💊"
+        },
+        "outcomes": {
+          "normal": 80,
+          "stuck": 10,
+          "double": 5,
+          "eat": 5
+        },
+        "smash": {
+          "items": [
+            2,
+            4
+          ],
+          "noise": 3
+        }
+      },
+      "blackmarket": {
+        "locations": [
+          "中央車站",
+          "西町商圈",
+          "師範夜市"
+        ],
+        "buy_markup": 1.5,
+        "sell_ratio": 0.4,
+        "stock": [
+          "bandage",
+          "first_aid",
+          "med_kit",
+          "fire_blanket",
+          "ammo_9mm",
+          "ammo_12g",
+          "ammo_556",
+          "pistol",
+          "shotgun",
+          "rifle",
+          "police_vest",
+          "helmet",
+          "dust_respirator",
+          "energy_drink",
+          "tactical_backpack",
+          "keycard"
+        ]
       }
     },
     npcs: [
