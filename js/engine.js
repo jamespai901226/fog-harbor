@@ -1447,7 +1447,9 @@
         this.giveItem(p, o, g.item_id, qty);
         const v = this.valueOf(g.item_id, qty);
         this.say(`你把${item(g.item_id).name}${qty > 1 ? ` ×${qty}` : ""}交給了${o.name}。`, "info");
-        if (v >= t.bribe_min) att = Math.min(2, att + 1);
+        // 送禮：價值 30 以上好感 +1，500 以上 +2（重禮加上說得好，一句話最多 +3）
+        if (v >= (t.bribe_big || 500)) att = Math.min(3, att + 2);
+        else if (v >= t.bribe_min) att = Math.min(3, att + 1);
       }
       // 警察被動：談判 +20%（20% 機率多說服一點，交易要價打八折）
       const nb = D().professions[p.profession]?.passive?.negotiation_bonus || 0;

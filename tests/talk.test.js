@@ -94,10 +94,10 @@ test("保全隊長不可能被說服；野狗聽不懂人話", () => {
 test("送禮：東西真的交出去，價值 30 以上好感 +1", () => {
   const { g, p } = setup(); calm(g);
   const w = npc(g, "wanderer");
-  inv.add(p.inventory, "watch", 1);
-  g.act({ type: "talk", target: w.id, message: "這支錶給你", reply: "哇……", attitude: 1, gift: { item_id: "watch", qty: 1 } });
-  assert.equal(inv.count(p.inventory, "watch"), 0);
-  assert.equal(inv.count(w.inventory, "watch"), 1);
+  inv.add(p.inventory, "gold_necklace", 1);
+  g.act({ type: "talk", target: w.id, message: "這條項鍊給你", reply: "哇……", attitude: 1, gift: { item_id: "gold_necklace", qty: 1 } });
+  assert.equal(inv.count(p.inventory, "gold_necklace"), 0);
+  assert.equal(inv.count(w.inventory, "gold_necklace"), 1);
   assert.equal(w.mood, 2);
   assert.ok(w.peace);
 });
@@ -229,4 +229,19 @@ test("自由輸入「去某地」：走路只能到旁邊 4 格，太遠會提�
   const two = LLM.validate(g, { type: "goto", place: "影城百貨" }); // F5，跑 2 格
   assert.deepEqual(two.action, { type: "move", direction: "S", mode: "run" });
   assert.equal(LLM.validate(g, { type: "goto", place: "火星" }).ok, false);
+});
+
+test("重禮：送價值 500 以上的東西好感 +2，加上說得好可以讓殘兵停火", () => {
+  const { g, p } = setup(); calm(g);
+  const s = npc(g, "soldier"); // 起始 −2，停火要到 1
+  g.startCombat(s, p, false);
+  inv.add(p.inventory, "jade", 1);
+  g.act({ type: "talk", target: s.id, message: "這個古董玉器給你，放我走吧", reply: "……算你識相。", attitude: 1, gift: { item_id: "jade", qty: 1 } });
+  assert.equal(s.mood, 1);
+  assert.equal(p.combat, null);
+  const { g: g2 } = setup(); calm(g2);
+  const w = npc(g2, "wanderer");
+  inv.add(g2.player.inventory, "canned_food", 1);
+  g2.act({ type: "talk", target: w.id, message: "給你罐頭", reply: "謝謝", attitude: 0, gift: { item_id: "canned_food", qty: 1 } });
+  assert.equal(w.mood, 0); // 罐頭價值 10，不到 30，不加
 });

@@ -2191,6 +2191,7 @@
           "hostile": 1.6
         },
         "bribe_min": 30,
+        "bribe_big": 500,
         "betray_chance": 0.15,
         "personas": {
           "wanderer": "被火山灰嚇壞、神智不太清楚的遊蕩者。害怕又多疑，說話顛三倒四；有人好好安撫、或給他水和食物，很快就會放下戒心。",

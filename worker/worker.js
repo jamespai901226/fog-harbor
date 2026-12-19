@@ -45,7 +45,8 @@ const PARSE_SYSTEM = `你是文字生存遊戲《霧港撤離》的「行動解�
 - 戰鬥中（in_combat 不是 null）想跑、閃人 → "flee"。
 - 想跟某人說話、談判、求饒、勸對方停手、提議交換東西 → "talk"，target 用 people 裡 can_talk 為 true 的 id，message 是玩家想說的話（保留原意）。
 - 偷東西 → 這個版本還做不到，輸出 {"type":"none"}（黑市買賣請玩家用畫面上的按鈕）。
-- 「往北跑」用 mode "run"；在車上一律用 mode "vehicle"；其他情況 "walk"。
+- 玩家說出地名（「去紀念館」「跑去中央車站」）一律用 "goto"，不要自己換算成 move；只說方向（「往北跑」）才用 move。
+- move 的「往北跑」用 mode "run"；在車上一律用 mode "vehicle"；其他情況 "walk"。
 - reply：一句繁體中文（20 字以內），說明你把這句話理解成什麼，或為什麼做不到。
 
 動作清單：

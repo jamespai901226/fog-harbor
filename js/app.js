@@ -162,7 +162,7 @@
       const o = r.combat;
       box.classList.remove("hidden");
       box.innerHTML = `<h2>⚔ 戰鬥中</h2><div class="combat-box">
-        <div class="stat-row"><span><b>${esc(o.name)}</b>（${esc(o.label)}）拿著${esc(o.weapon)}</span><span>${esc(o.condition)}</span></div>
+        <div class="stat-row"><span><b>${esc(o.name)}</b>（${esc(o.label)}）${o.natural ? "會" : "拿著"}${esc(o.weapon)}</span><span>${esc(o.condition)}</span></div>
         <div class="bar hp"><i style="width:${Math.max(0, (o.hp / o.maxHp) * 100)}%"></i></div>
         <div class="combat-btns"><button class="attack" data-attack="${o.id}">攻擊 (F)</button><button data-flee="1">逃跑</button>${o.canTalk ? `<button data-talk="${o.id}" title="試著說服對方停火">💬 談判</button>` : ""}</div>
         <p class="muted small">也可以在背包裡用藥、裝填或換武器（會用掉這回合）。逃跑失敗會挨打；逃跑成功有機會掉一半東西。</p></div>`;
@@ -355,7 +355,7 @@
     let chip = $("talk-chip");
     if (!chip) { chip = document.createElement("div"); chip.id = "talk-chip"; ft.parentNode.insertBefore(chip, ft); chip.addEventListener("click", () => { S.talkTarget = null; renderRaid(); }); }
     chip.classList.toggle("hidden", !S.talkTarget);
-    if (S.talkTarget) chip.innerHTML = `💬 正在和 <b>${esc(S.game.actors[S.talkTarget].name)}</b> 說話，打的字都會說給對方聽。<button class="mini">結束對話（Esc）</button>`;
+    if (S.talkTarget) chip.innerHTML = `<span>💬 正在和 <b>${esc(S.game.actors[S.talkTarget].name)}</b> 說話，打的字都會說給對方聽。</span><button class="mini">結束對話（Esc）</button>`;
     ft.disabled = S.parsing;
     ft.dataset.ph = ft.dataset.ph || ft.placeholder;
     ft.placeholder = S.parsing ? (S.talkTarget ? "🤖 對方正在想怎麼回你……" : "🤖 AI 正在理解你的指令……（約 5～20 秒）")
