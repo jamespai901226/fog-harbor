@@ -171,7 +171,7 @@
     if (!r.people.length) { box.classList.add("hidden"); box.innerHTML = ""; return; }
     box.classList.remove("hidden");
     box.innerHTML = `<h2>這裡的人</h2>` + r.people.map((o) => `<div class="person ${o.npc ? "npc" : ""} ${o.ambushable ? "ambush" : ""}">
-      <span class="who"><b>${esc(o.name)}</b>（${esc(o.label)}）<small>${esc(o.condition)}・拿著${esc(o.weapon)}${o.ambushable ? "・還沒發現你" : ""}${o.busy ? "・正在跟別人打" : ""}</small>
+      <span class="who"><b>${esc(o.name)}</b>（${esc(o.label)}）<small>${esc(o.condition)}・${o.natural ? "會" : "拿著"}${esc(o.weapon)}${o.ambushable ? "・還沒發現你" : ""}${o.busy ? "・正在跟別人打" : ""}</small>
         ${o.canTalk && !o.ambushable ? `<small class="mood ${o.peace ? "peace" : ""}">態度：${esc(o.attitude)}</small>` : ""}</span>
       <span class="btns">${o.canTalk && !o.busy ? `<button data-talk="${o.id}">💬 對話</button>` : ""}
       <button data-attack="${o.id}" ${o.busy ? "disabled" : ""}>${o.ambushable ? "偷襲" : "攻擊"}</button></span></div>`).join("") +
@@ -317,7 +317,7 @@
       ${loc.vehicles.map((v) => `<div class="stat-row vehicle-here"><span>${VEHICLE_ICON[v.type] || "🚗"} ${esc(v.name)}${v.fuel !== null ? `（油 ${v.fuel}/${v.fuelMax}）` : "（免油）"}${v.occupied ? "（有人）" : ""}</span>
         ${!p.vehicle && !v.occupied ? `<button class="mini go" data-enter="${v.id}" ${r.combat ? "disabled" : ""}>上車</button>` : ""}</div>`).join("")}
       <h3>地上（拾取不佔回合）</h3>
-      <ul class="list">${loc.ground.map((g) => `<li><span class="name r-${g.rarity}">${esc(g.name)} ×${g.qty}</span>
+      <ul class="list">${loc.ground.map((g) => `<li><span class="name r-${g.rarity}">${esc(g.name)} ${g.category === "ammo" ? esc(magText(g.mags, g.loose)) : `×${g.qty}`}</span>
         ${g.capacity ? `<span class="tag">${g.capacity} 格</span>` : g.caliber ? `<span class="tag">${esc(g.caliber)}</span>` : ""}<span class="muted">${g.weight}kg</span><button data-pick="${g.id}">${g.capacity ? "換上" : "拾取"}</button></li>`).join("") || `<li class="muted">沒有東西</li>`}</ul>`;
 
     if (S.marketOpen) document.querySelector("#location details.market")?.setAttribute("open", "");
@@ -386,7 +386,8 @@
       $("report").innerHTML = `<div class="mast">霧 港 日 報</div><h3>${esc(rep.title)}</h3><p>${esc(rep.body)}</p>`;
     };
     if (!LLM.enabled()) return showReport(LLM.templateReport(g));
-    LLM.report(g).then(showReport).catch((e) => { console.warn("日報失敗：", e.message); showReport(LLM.templateReport(g)); });
+    LLM.report(g).catch(() => new Promise((r) => setTimeout(r, 1500)).then(() => LLM.report(g))) // 失敗再試一次
+      .then(showReport).catch((e) => { console.warn("日報失敗：", e.message); showReport(LLM.templateReport(g)); });
   }
 
   // 把晚到的敘事插回它所屬的回合
@@ -584,7 +585,7 @@
         <li>沒背包 10 格；<b>小背包 16 格、中背包 24 格、大背包 32 格</b>。地上的背包按「換上」，裡面的東西直接搬過去，舊背包留在地上。換成較小的背包時，裝不下就要先丟東西。</li>
         <li>罐頭、能量飲料、水不佔回合，除了體力也會補一點血（能量飲料最多）。</li>
         <li><kbd>R</kbd> 休息回體力。罐頭、能量飲料不佔回合；繃帶、急救包要花 1 回合。</li>
-        <li><b>載具</b>：一回合可以走好幾格（腳踏車 2 格、機車 3 格），在移動選單選要走幾格，或直接點地圖上的格子。出生點附近一定停著一台腳踏車或機車。地圖上的 🚲🛵🚗🚐🚌🚙 是你看過的載具，走到那格按「上車」。載重比較高，但引擎聲會被聽到；公園和山區開不進去。</li>
+        <li><b>載具</b>：一回合可以走好幾格（腳踏車 2 格、機車 3 格），在移動選單選要走幾格，或直接點地圖上的格子。出生點附近一定停著一台腳踏車或機車。地圖上的 🚲🛵🚗🚐🚌🚙 是你看過的載具，走到那格按「上車」（上下車不佔回合）。載重比較高，但引擎聲會被聽到；公園和山區開不進去。</li>
       </ul>`],
     ["火山灰與撤離點", `
       <ul>
@@ -592,10 +593,13 @@
         <li>撤離點（站上去按 <kbd>E</kbd>）：⛵ 舊港碼頭（無條件）、✈ 北郊機場（300 金幣）、🚇 中央車站（鑰匙卡）、⛴ 南岸渡口（連續等 2 回合）、🚁 雲頂大樓（第 20 回合後＋信號彈）。</li>
         <li>撤離點被火山灰蓋住就關閉。第 26 回合會公布 ★ <b>最終撤離點</b>。</li>
         <li>🌋 <b>岩漿彈</b>：第 8 回合起每 5 回合一次，前一回合會公告 2×2 的<b>紅區</b>。待在紅區外，或躲進室內（車站、商場、醫院……）就不會被打中；車內、防火毯可以減半。被炸的格子可能變成<b>熔岩格</b>，2 回合內不能通過。</li>
+        <li>📦 <b>空投</b>：第 12、24 回合各一次，地圖上<b>紫色框</b>是大概位置，走到附近會看到紅煙標出確切的格子。裡面一定有史詩以上的裝備，但其他倖存者也會去搶。</li>
+      </ul>`],
+    ["城裡的人與設施", `
+      <ul>
         <li>💬 <b>對話</b>：遇到人可以按「對話」直接打字跟對方說話——安撫、威脅、送東西、提議交換（「我用繃帶換你的子彈」），打起來也可以「談判」停火。打起來以前說話不佔回合（每人每回合 2 句），戰鬥中談判會用掉這回合。對方好感夠高就不會再攻擊你，但小心「背叛者」。野狗聽不懂人話，保全隊長不可能被說服。</li>
         <li>🧱 <b>廢墟</b>：按「躲進廢墟」躲 1 回合，不會被發現、岩漿彈和火山灰都傷不到你。同一個廢墟要隔 3 回合才能再躲，10% 機率餘震崩塌（可能骨折，骨折就不能跑）。</li>
         <li>🥤💊 <b>販賣機</b>（車站、醫院）：只收金幣，偶爾會卡住或吃錢；拿近戰武器可以直接敲爛，但很大聲。🛒 <b>黑市</b>（中央車站、西町商圈、師範夜市）：用金幣或財物買裝備，也收購裝備，撤離前可以把槍賣掉換錢。</li>
-        <li>📦 <b>空投</b>：第 12、24 回合各一次，地圖上<b>紫色框</b>是大概位置，走到附近會看到紅煙標出確切的格子。裡面一定有史詩以上的裝備，但其他倖存者也會去搶。</li>
       </ul>`],
     ["遭遇：觀察與聲音", `
       <ul>
@@ -615,7 +619,7 @@
       </ul>`],
     ["槍與子彈", `
       <ul>
-        <li><b>槍要先裝填才能開槍！</b>按槍底下的「裝填」，裝上一個彈匣。</li>
+        <li><b>槍要先裝填才能開槍！</b>帶進場的槍會先幫你裝好一個彈匣；撿到的槍要按槍底下的「裝填」。</li>
         <li>每把槍都有標註<b>適用彈種</b>：手槍用 9mm、霰彈槍用 12 號、步槍用 5.56、狙擊槍用 7.62。子彈以<b>彈匣</b>為單位，一匣佔一格。</li>
         <li>裝進槍的彈匣會從背包扣掉。「換彈匣」會把舊的退回、裝上新的；「卸下彈匣」把子彈收回背包。不打仗時不佔回合，戰鬥中會用掉一回合。</li>
         <li>沒子彈的槍只能拿來敲（傷害低）。</li>

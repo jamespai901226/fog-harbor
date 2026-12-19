@@ -13,7 +13,7 @@ const QUIET = { npcs: false, survivors: 0, worldVehicles: false };
 function setup(profession = "police", opts = {}) {
   const g = Game.create({ profession, seed: 11, ...QUIET, ...opts });
   const p = g.player;
-  p.x = 3; p.y = 3; p.inventory = [];
+  p.x = 3; p.y = 3; p.inventory = []; p.loaded = {};
   return { g, p };
 }
 // 放一個 NPC 到指定位置

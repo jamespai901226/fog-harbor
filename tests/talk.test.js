@@ -178,3 +178,21 @@ test("鑰匙卡、信號彈在背包裡會顯示用途", () => {
   inv.add(p.inventory, "keycard", 1);
   assert.match(g.view().player.inventory.find((x) => x.id === "keycard").hint, /中央車站地下月台/);
 });
+
+test("試玩修正：起始槍已上膛、上下車不佔回合、說過話的人不會變成「還沒發現你」", () => {
+  const g = Game.create({ profession: "police", seed: 3, ...QUIET });
+  assert.equal(g.player.loaded.pistol, 15);
+  assert.ok(!g.log.some((l) => /彈匣/.test(l.text)));
+  const v = g.spawnVehicle("bicycle", g.player.x, g.player.y, 1);
+  g.act({ type: "enter_vehicle", vehicle_id: v.id });
+  assert.equal(g.turn, 1);
+  g.act({ type: "exit_vehicle" });
+  assert.equal(g.turn, 1);
+  const { g: g2, p } = setup();
+  const w = npc(g2, "wanderer");
+  w.talkLog = ["玩家：嗨", "遊蕩者：嗯"]; w.peace = true;
+  g2.detects = (a) => a.isPlayer; // 只有玩家判定成功
+  g2.encounters();
+  assert.notEqual(g2.ambushable[w.id], g2.turn + 1);
+  assert.match(g2.talkInfo(w.id).npc.trade_rule, /0\.64|0\.80/);
+});

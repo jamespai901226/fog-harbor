@@ -242,6 +242,12 @@
       for (const [id, qty] of [...(kit.items || []), ...stashItems]) inv.add(p.inventory, id, qty);
       inv.add(p.inventory, "gold", gold);
       g.wearBestBackpack(p);
+      // 帶進場的槍先裝好一個彈匣（有子彈才裝）
+      for (const s of [...p.inventory]) {
+        const w = item(s.item_id).effects?.weapon;
+        if (w?.ammo && inv.count(p.inventory, w.ammo)) { try { g.load(p, s.item_id); } catch (e) { /* 沒子彈就算了 */ } }
+      }
+      g.log = [];
       for (const t of stashVehicles) g.spawnVehicle(t, px, py, 1);
       for (const kv of kit.vehicles || []) g.spawnVehicle(kv.type, px, py, kv.fuel_ratio ?? 1);
 
@@ -377,7 +383,11 @@
     randomCell() { return [this.rng.int(0, this.width - 1), this.rng.int(0, this.height - 1)]; }
     inBounds(x, y) { return x >= 0 && x < this.width && y >= 0 && y < this.height; }
     say(text, kind = "info") { this.log.push({ turn: this.turn, text, kind }); }
-    fmt(stacks) { return stacks.map((s) => item(s.item_id).name + (s.qty > 1 ? ` ×${s.qty}` : "")).join("、"); }
+    fmt(stacks) {
+      const merged = [];
+      for (const s of stacks) { const m = merged.find((x) => x.item_id === s.item_id); if (m) m.qty += s.qty; else merged.push({ ...s }); }
+      return merged.map((s) => item(s.item_id).name + (s.qty > 1 ? ` ×${s.qty}` : "")).join("、");
+    }
     nm(a) { return a.isPlayer ? "你" : a.name; }
     npcDef(a) { return a.kind === "npc" ? D().npcs.find((n) => n.id === a.npcType) : null; }
     label(a) {
@@ -496,6 +506,8 @@
       // 不佔回合的動作
       if (type === "use" && action.item_id && effects(action.item_id).free) return this.useItem(p, action.item_id);
       if (type === "skill") return this.useSkill(p);
+      if (!p.combat && type === "enter_vehicle") return this.enterVehicle(p, action.vehicle_id); // 上下車不佔回合
+      if (!p.combat && type === "exit_vehicle") return this.exitVehicle(p);
       if (type === "talk" && !p.combat) return this.talk(p, action.target, action); // 打起來以前說話不佔回合
       if (type === "equip") return this.equip(p, action.item_id);
       if (!p.combat && type === "load") return this.load(p, action.item_id, action.qty);
@@ -744,7 +756,7 @@
       const parts = Object.values(seen).map(({ dx, dy, names }) => {
         const counts = {};
         names.forEach((n) => (counts[n] = (counts[n] || 0) + 1));
-        const what = Object.entries(counts).map(([n, k]) => (n === "人影" ? `${["", "一", "兩", "三", "四", "五", "六", "七"][k] || k} 個人影` : k > 1 ? `${n} ×${k}` : n)).join("、");
+        const what = Object.entries(counts).map(([n, k]) => (n === "人影" ? `${["", "一", "兩", "三", "四", "五", "六", "七"][k] || k + " "}個人影` : k > 1 ? `${n} ×${k}` : n)).join("、");
         return `${compass(dx, dy)}邊的${this.cell(a.x + dx, a.y + dy).name}（${coord(a.x + dx, a.y + dy)}）有${what}`;
       });
       this.say(parts.length ? `你躲在暗處觀察四周：${parts.join("；")}。` : "你躲在暗處觀察四周，沒看到任何動靜。", "sound");
@@ -910,7 +922,9 @@
             a.closeTurn = b.closeTurn = this.turn;
             if (a.isPlayer || b.isPlayer) this.say(`你和${(a.isPlayer ? b : a).name}同時躲進了同一個廢墟，在狹小的空間裡撞個正著！`, "danger");
           }
-          const ab = close || this.detects(a, b), ba = close || this.detects(b, a);
+          let ab = close || this.detects(a, b), ba = close || this.detects(b, a);
+          if (a.isPlayer && b.talkLog?.length && ab) { ba = true; }
+          if (b.isPlayer && a.talkLog?.length && ba) { ab = true; }
           if (a.isPlayer || b.isPlayer) { this.playerEncounter(a.isPlayer ? b : a, a.isPlayer ? ab : ba, a.isPlayer ? ba : ab); continue; }
           // AI 之間：同一對人只在第一次碰面時決定要不要開打
           const pair = [a.id, b.id].sort().join("|");
@@ -1284,7 +1298,8 @@
       return {
         npc: { name: o.name, role: this.label(o), persona: t.personas[this.talkKey(o)] || "", mood: this.moodOf(o), attitude: this.moodLabel(o),
           condition: o.hp / o.maxHp > 0.75 ? "看起來沒事" : o.hp / o.maxHp > 0.4 ? "受了傷" : "傷得很重", weapon: this.weaponFor(o).name, inventory: list(o), fighting_you: p.combat === o.id,
-          can_make_peace: !t.stubborn.includes(o.npcType) },
+          can_make_peace: !t.stubborn.includes(o.npcType),
+          trade_rule: `只在玩家給的總價值 ≥ 你給的東西價值 × ${this.tradeRatio(p, o).toFixed(2)} 時才答應交換` },
         player: { hp: p.hp, weapon: this.weaponFor(p).name, inventory: list(p) },
         history: (o.talkLog || []).slice(-6),
       };
@@ -1362,15 +1377,20 @@
       } else inv.add(to.inventory, id, qty);
     }
 
+    tradeRatio(p, o) {
+      const t = D().settings.talk, m = this.moodOf(o);
+      const r = o.peace || m >= t.peace_at ? t.trade.friendly : m >= 0 ? t.trade.neutral : t.trade.hostile;
+      return r * (1 - (D().professions[p.profession]?.passive?.negotiation_bonus || 0));
+    }
+
     tryDeal(p, o, d) {
       const t = D().settings.talk;
       const give = d.player_gives, get = d.npc_gives;
       const gq = Math.max(1, Math.floor(Number(give.qty) || 1)), oq = Math.max(1, Math.floor(Number(get.qty) || 1));
       if (inv.count(p.inventory, give.item_id) < gq) return this.say(`你身上沒有那麼多${item(give.item_id).name}。`);
       if (inv.count(o.inventory, get.item_id) < oq) return this.say(`${o.name}身上沒有${item(get.item_id).name}。`);
-      const ratio = o.peace || o.mood >= t.peace_at ? t.trade.friendly : o.mood >= 0 ? t.trade.neutral : t.trade.hostile;
-      const offer = this.valueOf(give.item_id, gq);
-      const want = this.valueOf(get.item_id, oq) * (1 - (D().professions[p.profession]?.passive?.negotiation_bonus || 0));
+      const ratio = this.tradeRatio(p, o);
+      const offer = this.valueOf(give.item_id, gq), want = this.valueOf(get.item_id, oq);
       if (offer < want * ratio) return this.say(`${o.name}搖搖頭：這筆交易不划算。（對方要價值 ${Math.ceil(want * ratio)} 以上，你出 ${offer}）`, "info");
       this.giveItem(p, o, give.item_id, gq);
       this.giveItem(o, p, get.item_id, oq);
@@ -1575,7 +1595,7 @@
       const ev = EV().airdrop;
       const sq = zone.announcedNext(this.squares, this.turn) || zone.current(this.squares, this.turn) || { x0: 0, y0: 0, size: this.width };
       const cells = [];
-      for (let y = sq.y0; y < sq.y0 + sq.size; y++) for (let x = sq.x0; x < sq.x0 + sq.size; x++) if (!this.isLava(x, y)) cells.push([x, y]);
+      for (let y = sq.y0; y < sq.y0 + sq.size; y++) for (let x = sq.x0; x < sq.x0 + sq.size; x++) if (!this.isLava(x, y) && !this.airdropAt(x, y)) cells.push([x, y]);
       if (!cells.length) return;
       const [x, y] = this.rng.choice(cells);
       // 必定是史詩以上的物品（槍會附一個彈匣）
@@ -1694,7 +1714,7 @@
       const condition = (a) => { const r = a.hp / a.maxHp; return r > 0.75 ? "看起來沒事" : r > 0.4 ? "受了傷" : "傷得很重"; };
       const personView = (o) => ({ id: o.id, name: o.name, label: this.label(o), condition: condition(o),
         canTalk: this.canTalk(o), attitude: this.moodLabel(o), peace: !!o.peace || (o.truceUntil || 0) > this.turn,
-        hp: o.hp, maxHp: o.maxHp, weapon: this.weaponFor(o).name, npc: o.kind === "npc",
+        hp: o.hp, maxHp: o.maxHp, weapon: this.weaponFor(o).name, natural: !!this.weaponFor(o).natural, npc: o.kind === "npc",
         fighting: p.combat === o.id, busy: !!o.combat && p.combat !== o.id, ambushable: this.ambushable[o.id] === this.turn });
       const counts = { alive: 0, extracted: 0, dead: 0 };
       for (const a of Object.values(this.actors)) if (a.kind !== "npc") counts[a.status]++;
@@ -1735,7 +1755,8 @@
           label: d.map.types[x.type].label, left: x.draws.length, searched: x.searched, corpse: x.corpses.length > 0 })),
         zone: {
           current: zone.current(this.squares, this.turn), next: zone.announcedNext(this.squares, this.turn),
-          nextApplyTurn: zone.nextApplyTurn(this.turn), damage: zone.damage(this.turn), playerInAsh: this.covered(p.x, p.y),
+          nextApplyTurn: zone.nextApplyTurn(this.turn), damage: Math.max(zone.damage(this.turn) ? 1 : 0, Math.round(zone.damage(this.turn) * (1 - Math.max(0, ...p.inventory.map((x) => effects(x.item_id).ash_reduction || 0))) * (p.oxygenTurns > 0 ? 0.5 : 1))),
+          playerInAsh: this.covered(p.x, p.y),
         },
         extractions: d.extractions.map((pt) => ({ id: pt.id, name: pt.name, x: pt.location[0], y: pt.location[1],
           requirement: this.requirementText(pt.requirement), open: !this.covered(...pt.location) })),
