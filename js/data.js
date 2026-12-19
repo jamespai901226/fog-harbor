@@ -909,6 +909,25 @@
         }
       },
       {
+        "id": "fire_blanket",
+        "name": "防火毯",
+        "category": "medical",
+        "rarity": "common",
+        "weight": 1,
+        "slots": 1,
+        "stack": 1,
+        "value": 150,
+        "sources": [
+          "residential",
+          "hospital",
+          "station",
+          "civic"
+        ],
+        "effects": {
+          "lava_reduction": 0.5
+        }
+      },
+      {
         "id": "energy_drink",
         "name": "能量飲料",
         "category": "food",
@@ -1552,6 +1571,11 @@
         "level": 1
       },
       {
+        "id": "fire_blanket",
+        "price": 150,
+        "level": 1
+      },
+      {
         "id": "ammo_9mm",
         "price": 60,
         "qty": 15,
@@ -1922,6 +1946,31 @@
             "0": "未建造",
             "1": "開局就知道最終撤離點在哪個 3×3 區域"
           }
+        }
+      },
+      "events": {
+        "bombard": {
+          "start": 8,
+          "every": 5,
+          "size": 2,
+          "hit_chance": 0.6,
+          "damage": 40,
+          "vehicle_reduction": 0.5,
+          "blanket_reduction": 0.5,
+          "lava_chance": 0.3,
+          "lava_turns": 2
+        },
+        "airdrop": {
+          "turns": [
+            12,
+            24
+          ],
+          "items": [
+            2,
+            3
+          ],
+          "bot_interest": 0.5,
+          "bot_range": 4
         }
       }
     },

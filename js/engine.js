@@ -199,6 +199,7 @@
 
   // 戰鬥中允許的動作（移動會被當成逃跑）
   const COMBAT_ACTIONS = ["attack", "flee", "use", "load", "unload", "equip", "wait"];
+  const EV = () => D().settings.events;
 
   class Game {
     static create({ profession, gold = 0, insurance = "none", difficulty = "normal", stashItems = [], stashVehicles = [],
@@ -219,6 +220,8 @@
       g.ambushable = {};  // 玩家發現了、對方還沒發現玩家的人物 id → 回合
       g.met = {};         // 已經打過照面的人物（避免每回合重複對峙台詞）
       g.knownVehicles = {}; // 玩家看過的載具 id（地圖上會標出來）
+      g.bomb = null;        // 已公告、下一回合要落下的岩漿彈紅區 { x0, y0, size, turn }
+      g.airdrops = [];      // 空投 { x, y, area, items, opened, known, turn }
 
       for (let y = 0; y < g.height; y++) for (let x = 0; x < g.width; x++) {
         const name = d.map.cells[y][x], type = d.map.location_types[name];
@@ -402,6 +405,9 @@
       return this.weightOf(a) <= D().vehicles.on_foot.run.max_weight && a.stamina > 0 ? 2 : 1;
     }
     covered(x, y) { return zone.covered(this.squares, this.turn, x, y); }
+    isLava(x, y) { const c = this.cell(x, y); return !!c && (c.lavaUntil || 0) > this.turn; }
+    inBomb(x, y) { return !!this.bomb && contains(this.bomb, x, y); }
+    airdropAt(x, y) { return (this.airdrops || []).find((d) => !d.opened && d.x === x && d.y === y) || null; }
     extractionAt(x, y) {
       if (x === this.final[0] && y === this.final[1] && this.turn >= D().zone.final_reveal_turn) {
         return { id: "final", name: `最終撤離點（${this.cell(x, y).name}）`, location: this.final, requirement: { type: "none" } };
@@ -495,6 +501,7 @@
       const handlers = {
         move: () => this.move(p, action.direction, action.mode || "walk", action.steps),
         search: () => this.search(p),
+        open_airdrop: () => this.openAirdrop(p),
         rest: () => this.rest(p),
         use: () => this.useItem(p, action.item_id),
         extract: () => this.extract(p),
@@ -651,10 +658,13 @@
         const nx = x + dx, ny = y + dy;
         if (!this.inBounds(nx, ny)) break;
         if (v && !d.map.types[this.cell(nx, ny).type].vehicle) break;
+        if (this.isLava(nx, ny)) break;
         x = nx; y = ny; moved++;
       }
       if (!moved) {
-        const blocked = v && this.inBounds(a.x + dx, a.y + dy);
+        const fx = a.x + dx, fy = a.y + dy;
+        if (this.inBounds(fx, fy) && this.isLava(fx, fy)) throw new ActionError("前面是熔岩，過不去！");
+        const blocked = v && this.inBounds(fx, fy);
         throw new ActionError(blocked ? "車子進不去那裡。" : "那邊沒有路了。");
       }
       if (v) {
@@ -670,6 +680,7 @@
     }
 
     search(a, count = 1, label = null) {
+      if (this.airdropAt(a.x, a.y)) return this.openAirdrop(a); // 有空投箱就先開箱
       const c = this.cell(a.x, a.y);
       if (!c.draws.length) throw new ActionError(`${c.name}已經被搜刮一空了。`);
       const extra = a.profession ? D().professions[a.profession].passive.extra_cards || 0 : 0;
@@ -1012,7 +1023,7 @@
       const c = C();
       const chance = clamp(c.flee_base + (this.moveSteps(a) - this.moveSteps(o)) * c.flee_per_step + (a.vehicleId ? c.flee_vehicle : 0), 0.05, 0.95);
       const options = Object.values(DIRS).map(([dx, dy]) => [a.x + dx, a.y + dy]).filter(([x, y]) =>
-        this.inBounds(x, y) && (!a.vehicleId || D().map.types[this.cell(x, y).type].vehicle));
+        this.inBounds(x, y) && !this.isLava(x, y) && (!a.vehicleId || D().map.types[this.cell(x, y).type].vehicle));
       if (!options.length || this.rng.random() >= chance) {
         if (a.isPlayer || this.sameCell(a, this.player)) this.say(`${this.nm(a)}想逃跑，但沒能甩開${this.nm(o)}！`, a.isPlayer ? "danger" : "combat");
         return;
@@ -1072,6 +1083,19 @@
         const half = Math.floor(target.size / 2);
         return this.botStepToward(b, [target.x0 + half, target.y0 + half]);
       }
+      // 站在下回合要轟炸的紅區（而且不在室內）就先離開
+      if (this.inBomb(b.x, b.y) && !D().map.types[this.cell(b.x, b.y).type].indoor) {
+        const out = Object.values(DIRS).map(([dx, dy]) => [b.x + dx, b.y + dy])
+          .filter(([x, y]) => this.inBounds(x, y) && !this.inBomb(x, y) && !this.isLava(x, y));
+        if (out.length) return this.botStepToward(b, this.rng.choice(out));
+      }
+      // 想搶空投的人會過去開箱
+      const drop = (this.airdrops || []).find((d) => !d.opened && b.wantsDrop === d.turn &&
+        Math.abs(d.x - b.x) + Math.abs(d.y - b.y) <= EV().airdrop.bot_range);
+      if (drop) {
+        if (drop.x === b.x && drop.y === b.y) return this.openAirdrop(b);
+        return this.botStepToward(b, [drop.x, drop.y]);
+      }
       if (b.stamina < 20) return this.rest(b);
       // 掠奪者聽到聲音會過去找人
       if (b.personality === "raider" && b.heard && this.rng.random() < 0.7) {
@@ -1082,7 +1106,7 @@
       if (c.draws.length && this.rng.random() < D().settings.personalities[b.personality].search_chance) return this.search(b);
       const options = Object.entries(DIRS).filter(([, [dx, dy]]) => {
         const nx = b.x + dx, ny = b.y + dy;
-        return this.inBounds(nx, ny) && (!target || contains(target, nx, ny));
+        return this.inBounds(nx, ny) && !this.isLava(nx, ny) && !this.inBomb(nx, ny) && (!target || contains(target, nx, ny));
       }).map(([dir]) => dir);
       if (options.length) this.botStepToward(b, (([dx, dy]) => [b.x + dx, b.y + dy])(DIRS[this.rng.choice(options)]));
     }
@@ -1121,12 +1145,15 @@
       if (this.over) return;
       this.turn++;
       this.announce();
+      this.worldEvents();
+      if (this.over) return;
       if (this.turn >= this.endTurn) {
         for (const a of Object.values(this.actors)) if (a.status === "alive") this.kill(a, "被火山灰吞沒");
         return;
       }
       const p = this.player;
       this.noteVehicles([[p.x, p.y]]);
+      this.noteAirdrops();
       if (p.x !== this.lastPos[0] || p.y !== this.lastPos[1]) { // 換地點才重新描述
         this.lastPos = [p.x, p.y];
         this.refreshLocation();
@@ -1193,6 +1220,124 @@
         this.say(`${a.name}${killer && killer.isPlayer ? "被你打倒了" : "倒下了"}。東西散落一地。`, "success");
       } else if (cause === "死在火山灰裡") {
         this.say("火山灰裡傳來一聲慘叫，有人倒下了。", "danger");
+      }
+    }
+
+    // ------------------------------------------------ 岩漿轟炸區與空投
+    /** 每回合開始時：落下已公告的岩漿彈、公告下一次紅區、投放空投。 */
+    worldEvents() {
+      const ev = EV(), t = this.turn;
+      if (this.bomb && this.bomb.turn === t) this.resolveBomb();
+      if (this.over) return;
+      const b = ev.bombard;
+      if (t + 1 >= b.start && (t + 1 - b.start) % b.every === 0 && t + 1 < this.endTurn) this.planBomb(t + 1);
+      if (ev.airdrop.turns.includes(t)) this.spawnAirdrop();
+    }
+
+    planBomb(turn) {
+      const size = EV().bombard.size;
+      const cur = zone.current(this.squares, this.turn) || { x0: 0, y0: 0, size: this.width };
+      const sq = cur.size >= size ? cur : { x0: 0, y0: 0, size: this.width }; // 盡量落在安全區裡，才會逼人移動
+      const x0 = this.rng.int(sq.x0, sq.x0 + sq.size - size), y0 = this.rng.int(sq.y0, sq.y0 + sq.size - size);
+      this.bomb = { x0, y0, size, turn };
+      const p = this.player;
+      this.say(`【廣播】屯岳火山即將噴發岩漿彈！下一回合會落在 ${coord(x0, y0)}～${coord(x0 + size - 1, y0 + size - 1)}（地圖紅區）。` +
+        (this.inBomb(p.x, p.y) ? (D().map.types[this.cell(p.x, p.y).type].indoor ? "你在紅區裡，但待在室內可以躲過。" : "你就在紅區裡，快離開或躲進室內！") : ""), "danger");
+    }
+
+    resolveBomb() {
+      const ev = EV().bombard, z = this.bomb, p = this.player;
+      this.bomb = null;
+      this.say(`【岩漿彈】火紅的岩漿彈砸進 ${coord(z.x0, z.y0)}～${coord(z.x0 + z.size - 1, z.y0 + z.size - 1)}！`, "danger");
+      for (const a of Object.values(this.actors)) {
+        if (a.status !== "alive" || !contains(z, a.x, a.y)) continue;
+        const me = a.isPlayer, see = me || this.sameCell(a, p);
+        if (D().map.types[this.cell(a.x, a.y).type].indoor) {
+          if (me) this.say("你躲在室內，岩漿彈砸在屋頂上，沒有受傷。", "success");
+          continue;
+        }
+        if (this.rng.random() >= ev.hit_chance) {
+          if (me) this.say("岩漿彈在你身邊炸開，差一點就被打中！", "danger");
+          continue;
+        }
+        let dmg = ev.damage, notes = [];
+        if (a.vehicleId) { dmg *= ev.vehicle_reduction; notes.push("車子擋掉一半"); }
+        const blanket = a.inventory.find((s) => effects(s.item_id).lava_reduction);
+        if (blanket) { dmg *= 1 - effects(blanket.item_id).lava_reduction; inv.remove(a.inventory, blanket.item_id, 1); notes.push("防火毯擋掉一半"); }
+        dmg = Math.round(dmg);
+        a.hp -= dmg;
+        if (see) this.say(`${this.nm(a)}被岩漿彈擊中：−${dmg} HP${notes.length ? `（${notes.join("、")}）` : ""}${me ? `（剩 ${Math.max(a.hp, 0)}）` : ""}。`, "danger");
+        if (a.hp <= 0) { this.kill(a, "被岩漿彈擊中"); if (this.over) return; }
+      }
+      // 被炸的格子有機會變成熔岩格：過不去、地上的東西和屍體燒毀、停著的車報廢
+      const lava = [];
+      for (let y = z.y0; y < z.y0 + z.size; y++) for (let x = z.x0; x < z.x0 + z.size; x++) {
+        if (this.rng.random() >= ev.lava_chance) continue;
+        const c = this.cell(x, y);
+        c.lavaUntil = this.turn + ev.lava_turns;
+        c.ground = []; c.corpses = [];
+        for (const v of Object.values(this.vehicles)) if (v.x === x && v.y === y && !v.driverId) { delete this.vehicles[v.id]; delete this.knownVehicles[v.id]; }
+        for (const d of this.airdrops || []) if (d.x === x && d.y === y && !d.opened) { d.opened = true; d.burned = true; }
+        lava.push(`${c.name}（${coord(x, y)}）`);
+      }
+      if (lava.length) this.say(`${lava.join("、")}變成了熔岩，${EV().bombard.lava_turns} 回合內不能通過。`, "danger");
+    }
+
+    spawnAirdrop() {
+      const ev = EV().airdrop;
+      const sq = zone.announcedNext(this.squares, this.turn) || zone.current(this.squares, this.turn) || { x0: 0, y0: 0, size: this.width };
+      const cells = [];
+      for (let y = sq.y0; y < sq.y0 + sq.size; y++) for (let x = sq.x0; x < sq.x0 + sq.size; x++) if (!this.isLava(x, y)) cells.push([x, y]);
+      if (!cells.length) return;
+      const [x, y] = this.rng.choice(cells);
+      // 必定是史詩以上的物品（槍會附一個彈匣）
+      const pool = D().items.filter((it) => ["epic", "legendary"].includes(it.rarity));
+      const items = [];
+      for (let i = 0, n = this.rng.int(ev.items[0], ev.items[1]); i < n; i++) {
+        const it = this.rng.choice(pool);
+        inv.add(items, it.id, it.effects?.rounds ? it.effects.rounds : 1);
+        const w = it.effects?.weapon;
+        if (w && w.ammo) inv.add(items, w.ammo, item(w.ammo).effects.rounds);
+      }
+      const ax = Math.max(0, Math.min(this.width - 3, x - this.rng.int(0, 2))), ay = Math.max(0, Math.min(this.height - 3, y - this.rng.int(0, 2)));
+      const drop = { x, y, area: { x0: ax, y0: ay, size: 3 }, items, opened: false, known: false, turn: this.turn };
+      this.airdrops.push(drop);
+      for (const b of Object.values(this.actors)) {
+        if (b.kind === "survivor" && b.status === "alive" && (b.personality === "raider" || this.rng.random() < ev.bot_interest)) b.wantsDrop = this.turn;
+      }
+      this.say(`【廣播】一架運輸機在 ${coord(ax, ay)}～${coord(ax + 2, ay + 2)} 一帶投下了空投物資（地圖紫色框）！裡面有高級裝備，其他倖存者應該也會去搶。`, "zone");
+      this.noteAirdrops();
+    }
+
+    /** 空投箱冒著紅煙：玩家在同一格或相鄰格就看得到確切位置。 */
+    noteAirdrops() {
+      const p = this.player;
+      for (const d of this.airdrops || []) {
+        if (!d.known && !d.opened && Math.max(Math.abs(d.x - p.x), Math.abs(d.y - p.y)) <= 1) {
+          d.known = true;
+          this.say(`你看到 ${this.cell(d.x, d.y).name}（${coord(d.x, d.y)}）冒著紅色信號煙：空投箱就在那裡！`, "loot");
+        }
+      }
+    }
+
+    openAirdrop(a) {
+      const d = this.airdropAt(a.x, a.y);
+      if (!d) throw new ActionError("這裡沒有空投箱。");
+      d.opened = true;
+      a.noise = { level: 2, label: "撬開金屬箱的聲音" };
+      const c = this.cell(a.x, a.y);
+      if (a.isPlayer) {
+        for (const s of d.items) inv.add(c.ground, s.item_id, s.qty);
+        this.say(`你撬開了空投箱：${this.fmt(d.items)}！`, "loot");
+      } else {
+        for (const s of d.items) {
+          const n = inv.maxFit(a, s.item_id, s.qty);
+          inv.add(a.inventory, s.item_id, n);
+          inv.add(c.ground, s.item_id, s.qty - n);
+        }
+        this.autoLoad(a);
+        if (this.sameCell(a, this.player)) this.say(`${a.name}搶先撬開了空投箱！`, "danger");
+        else if (d.known) this.say(`${this.cell(d.x, d.y).name}的空投箱被別人搶走了。`, "info");
       }
     }
 
@@ -1307,6 +1452,11 @@
         final: this.turn >= d.zone.final_reveal_turn ? { x: this.final[0], y: this.final[1], name: this.cell(...this.final).name } : null,
         intuition: this.intuition,
         intelArea: this.intelArea || null,
+        bomb: this.bomb ? { ...this.bomb } : null,
+        playerInBomb: this.inBomb(p.x, p.y), playerIndoor: !!d.map.types[c.type].indoor,
+        lava: Object.values(this.cells).filter((x) => (x.lavaUntil || 0) > this.turn).map((x) => ({ x: x.x, y: x.y, until: x.lavaUntil })),
+        airdrops: (this.airdrops || []).filter((x) => !x.opened).map((x) => ({ area: x.area, turn: x.turn, ...(x.known ? { x: x.x, y: x.y } : {}) })),
+        airdropHere: !!this.airdropAt(p.x, p.y),
         knownVehicles: Object.keys(this.knownVehicles || {}).map((id) => this.vehicles[id])
           .filter((v) => v && v.id !== p.vehicleId).map((v) => ({ x: v.x, y: v.y, type: v.type, name: d.vehicles.vehicles[v.type].name })),
         log: this.log.slice(-100),
@@ -1314,7 +1464,7 @@
     }
   }
 
-  Game.VERSION = 5;
+  Game.VERSION = 6;
   Game.coord = coord; // 存檔格式版本：改了遊戲狀態結構就加一，舊的進行中場次會被丟掉
   root.FH = { Game, ActionError, RNG, inv, zone, generateSquares, contains, item, drawCard, drawSearch };
 })(typeof window !== "undefined" ? window : globalThis);

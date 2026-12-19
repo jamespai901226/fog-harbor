@@ -223,3 +223,15 @@ button.unlock { margin-left: .4em; border-color: #9fe8ff; color: #9fe8ff; }
 .profs label.locked b, .profs label.locked .desc, .profs label.locked input { opacity: .45; }
 #free-text.thinking { border-color: var(--accent2); animation: think 1.2s ease-in-out infinite; }
 @keyframes think { 50% { box-shadow: 0 0 0 3px rgba(66, 224, 208, .35); } }
+
+/* v0.8：岩漿轟炸、熔岩、空投 */
+.cell.bomb-next { background: repeating-linear-gradient(-45deg, #5a1a1f, #5a1a1f 7px, #3d1216 7px, #3d1216 14px) !important; outline: 2px solid #ff4d5e !important; outline-offset: -3px; }
+.cell.lava { background: radial-gradient(circle at 50% 60%, #ff6a1a 0%, #8a1c0c 45%, #1a0605 100%) !important; color: #ffd9c2; }
+.cell.drop-area { box-shadow: inset 0 0 0 2px rgba(190, 120, 255, .85) !important; }
+.sw.bomb { background: #5a1a1f; outline: 1px solid #ff4d5e; }
+.sw.drop { box-shadow: inset 0 0 0 2px rgba(190, 120, 255, .9); }
+#topinfo .danger { border-color: var(--danger); color: var(--danger); animation: think 1s infinite; }
+#topinfo .drop { border-color: #be78ff; color: #d9b3ff; }
+.alert { margin: .4rem 0; padding: .45rem .7rem; border-radius: 6px; background: #3a1418; border: 1px solid var(--danger); color: #ffd0d4; font-size: .92rem; }
+.alert.safe { background: #15281c; border-color: var(--ok); color: #c9f5d5; }
+.alert.drop { background: #261a36; border-color: #be78ff; color: #ecdcff; display: flex; justify-content: space-between; align-items: center; gap: .5rem; }

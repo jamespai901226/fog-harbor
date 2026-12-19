@@ -215,7 +215,9 @@
       <span class="pill">回合 ${r.turn}／${r.endTurn}</span>
       <span class="pill">存活 ${r.counts.alive}／撤離 ${r.counts.extracted}／死亡 ${r.counts.dead}</span>
       ${z.next ? `<span class="pill warn">縮圈倒數 ${z.nextApplyTurn - r.turn} 回合</span>` : ""}
-      ${z.playerInAsh ? `<span class="pill warn">你在火山灰中 −${z.damage}/回合</span>` : ""}`;
+      ${z.playerInAsh ? `<span class="pill warn">你在火山灰中 −${z.damage}/回合</span>` : ""}
+      ${r.bomb ? `<span class="pill danger">🌋 岩漿彈：下回合</span>` : ""}
+      ${r.airdrops.length ? `<span class="pill drop">📦 空投 ×${r.airdrops.length}</span>` : ""}`;
 
     document.body.classList.toggle("in-ash", z.playerInAsh && !r.over);
     if (S.lastHp != null && p.hp < S.lastHp && S.lastGame === S.game) {
@@ -239,12 +241,19 @@
       if (rc) cls.push("reach", rc.run ? "reach-run" : "reach-go");
       if (isFinal(c)) cls.push("final");
       if (r.intelArea && !r.final && inSq(r.intelArea, c.x, c.y)) cls.push("intel");
+      const lava = r.lava.some((l) => l.x === c.x && l.y === c.y);
+      if (lava) cls.push("lava");
+      else if (r.bomb && inSq(r.bomb, c.x, c.y)) cls.push("bomb-next");
+      if (r.airdrops.some((d) => inSq(d.area, c.x, c.y))) cls.push("drop-area");
+      const dropHere = r.airdrops.some((d) => d.x === c.x && d.y === c.y);
       const ex = extractAt[`${c.x},${c.y}`];
       const vs = r.knownVehicles.filter((v) => v.x === c.x && v.y === c.y);
-      const icons = (ex ? EXTRACT_ICON[ex.id] || "⛴" : "") + (isFinal(c) ? "★" : "") + (c.corpse ? "💀" : "") + vs.map((v) => VEHICLE_ICON[v.type] || "🚗").join("");
+      const icons = (lava ? "🌋" : "") + (dropHere ? "📦" : "") + (ex ? EXTRACT_ICON[ex.id] || "⛴" : "") + (isFinal(c) ? "★" : "") + (c.corpse ? "💀" : "") + vs.map((v) => VEHICLE_ICON[v.type] || "🚗").join("");
       const seen = r.intuition[`${c.x},${c.y}`];
       const tip = [`${c.coord} ${c.name}`, c.label, rc ? `點一下：${rc.label}` : "", ex ? `撤離點：${ex.name}（${ex.requirement}）${ex.open ? "" : "【已關閉】"}` : "",
         vs.length ? `載具：${vs.map((v) => v.name).join("、")}` : "",
+        lava ? "熔岩格：暫時不能通過" : r.bomb && inSq(r.bomb, c.x, c.y) ? "⚠ 下回合岩漿彈會落在這裡（室內可以躲過）" : "",
+        dropHere ? "📦 空投箱" : r.airdrops.some((d) => inSq(d.area, c.x, c.y)) ? "空投落在這一帶（走近才看得到確切位置）" : "",
         seen ? `直覺：${seen.join("、") || "空的"}` : ""].filter(Boolean).join("\n");
       return `<div class="${cls.join(" ")}" data-x="${c.x}" data-y="${c.y}" title="${esc(tip)}">
         <span class="icons">${icons}</span><span class="nm">${esc(c.name)}</span>${c.x === p.x && c.y === p.y ? `<span class="you">📍 你</span>` : ""}
@@ -284,6 +293,8 @@
     const loc = r.location;
     $("location").innerHTML = `<h2><span class="coord">${loc.coord}</span> ${esc(loc.name)} <span class="muted small">${esc(loc.label)}｜可搜 ${loc.searchesLeft}/${loc.searchLimit}</span></h2>
       <div class="desc-box">${esc(loc.description)}</div>
+      ${r.playerInBomb ? `<div class="alert ${r.playerIndoor ? "safe" : ""}">${r.playerIndoor ? "🏠 你在岩漿彈紅區裡，但待在室內可以躲過。" : "🌋 下回合岩漿彈會落在這裡！快離開紅區或躲進室內（車站、商場、醫院……）。"}</div>` : ""}
+      ${r.airdropHere ? `<div class="alert drop">📦 空投箱就在這裡！<button data-open-drop="1" ${r.combat ? "disabled" : ""}>撬開空投（1 回合）</button></div>` : ""}
       ${loc.extraction ? `<p>🚩 撤離點：<b>${esc(loc.extraction.name)}</b>（${esc(loc.extraction.requirement)}）${p.extractProgress ? `｜等待中 ${p.extractProgress}` : ""}</p>` : ""}
       ${loc.corpses.length ? `<p class="muted">💀 這裡有 ${loc.corpses.length} 具屍體。</p>` : ""}
       ${loc.vehicles.map((v) => `<div class="stat-row vehicle-here"><span>${VEHICLE_ICON[v.type] || "🚗"} ${esc(v.name)}${v.fuel !== null ? `（油 ${v.fuel}/${v.fuelMax}）` : "（免油）"}${v.occupied ? "（有人）" : ""}</span>
@@ -429,7 +440,7 @@
     for (const [dir, [dx, dy]] of Object.entries({ N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] })) {
       for (let k = 1; k <= max; k++) {
         const c = byPos[`${p.x + dx * k},${p.y + dy * k}`];
-        if (!c || (p.vehicle && !c.vehicleOk)) break;
+        if (!c || (p.vehicle && !c.vehicleOk) || r.lava.some((l) => l.x === c.x && l.y === c.y)) break;
         const run = !p.vehicle && k === 2;
         out[`${c.x},${c.y}`] = { dir, steps: k, run,
           label: p.vehicle ? `${p.vehicle.name}走 ${k} 格到這裡` : run ? "跑步 2 格到這裡" : "走到這裡" };
@@ -454,7 +465,8 @@
   });
 
   $("raid").addEventListener("click", (e) => {
-    const { pick, use, drop, attack, flee, load, unload, equip, enter, exit } = e.target.dataset;
+    const { pick, use, drop, attack, flee, load, unload, equip, enter, exit, openDrop } = e.target.dataset;
+    if (openDrop) act({ type: "open_airdrop" });
     if (enter) act({ type: "enter_vehicle", vehicle_id: enter });
     if (exit) act({ type: "exit_vehicle" });
     if (attack) act({ type: "attack", target: attack });
@@ -526,6 +538,8 @@
         <li>第 10 回合起火山灰縮圈：地圖<b>橘框</b>的格子即將被覆蓋，<b>灰色斜線</b>的格子待在裡面每回合扣血，這時畫面四周會<b>閃紅框</b>。面具可以減傷。</li>
         <li>撤離點（站上去按 <kbd>E</kbd>）：⛵ 舊港碼頭（無條件）、✈ 北郊機場（300 金幣）、🚇 中央車站（鑰匙卡）、⛴ 南岸渡口（連續等 2 回合）、🚁 雲頂大樓（第 20 回合後＋信號彈）。</li>
         <li>撤離點被火山灰蓋住就關閉。第 26 回合會公布 ★ <b>最終撤離點</b>。</li>
+        <li>🌋 <b>岩漿彈</b>：第 8 回合起每 5 回合一次，前一回合會公告 2×2 的<b>紅區</b>。待在紅區外，或躲進室內（車站、商場、醫院……）就不會被打中；車內、防火毯可以減半。被炸的格子可能變成<b>熔岩格</b>，2 回合內不能通過。</li>
+        <li>📦 <b>空投</b>：第 12、24 回合各一次，地圖上<b>紫色框</b>是大概位置，走到附近會看到紅煙標出確切的格子。裡面一定有史詩以上的裝備，但其他倖存者也會去搶。</li>
       </ul>`],
     ["遭遇：觀察與聲音", `
       <ul>

@@ -124,7 +124,7 @@
     const r = game.result, p = game.view().player;
     return {
       profession: p.professionName, outcome: r.outcome === "extracted" ? "撤離成功" : "死亡",
-      turn: r.turn, extract_point: r.point || null, cause: r.cause || null,
+      turn: `第 ${r.turn} 回合（共 34 回合）`, extract_point: r.point || null, cause: r.cause || null,
       valuables: (r.valuables || []).map((x) => `${root.FH.item(x.item_id).name}×${x.qty}`),
       total_value: r.totalValue || 0,
     };
@@ -137,7 +137,7 @@
   }
 
   function templateReport(game) {
-    const c = reportContext(game);
+    const c = { ...reportContext(game), turn: game.result.turn };
     if (c.outcome === "撤離成功") {
       const loot = c.valuables.length ? `帶著${c.valuables.join("、")}` : "幾乎兩手空空";
       return { title: `${c.profession}${c.extract_point}脫險`,
