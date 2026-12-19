@@ -1125,6 +1125,83 @@
         "effects": {
           "fuel": 20
         }
+      },
+      {
+        "id": "cardboard_box",
+        "name": "大型紙箱",
+        "category": "tactical",
+        "rarity": "rare",
+        "weight": 1.5,
+        "slots": 2,
+        "stack": 1,
+        "value": 60,
+        "sources": [
+          "residential",
+          "market",
+          "station",
+          "street",
+          "civic"
+        ],
+        "effects": {
+          "box": true
+        },
+        "hint": "躲進去 2 回合，非常難被發現（用掉這回合，紙箱會壞掉）"
+      },
+      {
+        "id": "smoke_grenade",
+        "name": "煙霧彈",
+        "category": "tactical",
+        "rarity": "rare",
+        "weight": 0.4,
+        "slots": 1,
+        "stack": 3,
+        "value": 150,
+        "sources": [
+          "military",
+          "civic",
+          "station"
+        ],
+        "effects": {
+          "smoke": true
+        },
+        "hint": "戰鬥中丟出，保證逃跑成功、不會掉東西"
+      },
+      {
+        "id": "flashbang",
+        "name": "閃光彈",
+        "category": "tactical",
+        "rarity": "rare",
+        "weight": 0.4,
+        "slots": 1,
+        "stack": 3,
+        "value": 150,
+        "sources": [
+          "military",
+          "civic"
+        ],
+        "effects": {
+          "flash": true
+        },
+        "hint": "同一格看得到的人下一回合都暈眩、無法行動"
+      },
+      {
+        "id": "morphine",
+        "name": "嗎啡",
+        "category": "medical",
+        "rarity": "epic",
+        "weight": 0.1,
+        "slots": 1,
+        "stack": 3,
+        "value": 250,
+        "sources": [
+          "hospital",
+          "military"
+        ],
+        "effects": {
+          "morphine_turns": 3,
+          "heal": 10
+        },
+        "hint": "3 回合內受到的傷害 −30%、流血不扣血"
       }
     ],
     loot: {
@@ -1442,7 +1519,7 @@
         "skill": {
           "id": "shortcut",
           "name": "抄小路",
-          "text": "這回合移動不發出噪音（之後開放）"
+          "text": "這回合移動不發出聲音，也不會被任何人發現"
         },
         "kit": {
           "vehicles": [
@@ -1464,7 +1541,7 @@
         "skill": {
           "id": "hands_up",
           "name": "舉起手來",
-          "text": "讓 C～A 級 NPC 投降（之後開放）"
+          "text": "讓眼前的 C～A 級 NPC（含同夥）投降，交出身上所有東西"
         },
         "kit": {
           "items": [
@@ -1487,12 +1564,14 @@
         "name": "狙擊手",
         "unlocked": false,
         "unlock_diamonds": 1,
-        "passive": {},
+        "passive": {
+          "sniper_hit_bonus": 0.15
+        },
         "passive_text": "狙擊命中 +15%",
         "skill": {
           "id": "one_shot",
           "name": "一擊必殺",
-          "text": ""
+          "text": "下一次攻擊必定命中、傷害 ×2"
         },
         "kit": {
           "items": [
@@ -1511,12 +1590,14 @@
         "name": "醫生",
         "unlocked": false,
         "unlock_diamonds": 1,
-        "passive": {},
+        "passive": {
+          "heal_multiplier": 1.5
+        },
         "passive_text": "治療效果 +50%",
         "skill": {
           "id": "surgery",
           "name": "急救手術",
-          "text": ""
+          "text": "立刻回復 60 HP、止血、治好骨折"
         },
         "kit": {
           "items": [
@@ -1531,12 +1612,14 @@
         "name": "工程師",
         "unlocked": false,
         "unlock_diamonds": 1,
-        "passive": {},
-        "passive_text": "可修載具、開保險箱",
+        "passive": {
+          "open_vault": true
+        },
+        "passive_text": "不用撬棍就能開中央銀行金庫，改裝載具",
         "skill": {
           "id": "modify",
           "name": "改裝",
-          "text": ""
+          "text": "改裝身邊的載具：這場移動 +1 格、油箱加滿"
         },
         "kit": {
           "items": [
@@ -2050,7 +2133,11 @@
           "dust_respirator",
           "energy_drink",
           "tactical_backpack",
-          "keycard"
+          "keycard",
+          "cardboard_box",
+          "smoke_grenade",
+          "flashbang",
+          "morphine"
         ]
       },
       "talk": {
@@ -2099,6 +2186,9 @@
           "merchant": "精明的倖存者商人，樂意交易、會討價還價，不喜歡打架。",
           "rat": "膽小、只想活下去的倖存者，很容易被說服，但被嚇到會想逃。"
         }
+      },
+      "vault_lock": {
+        "tool": "crowbar"
       }
     },
     npcs: [

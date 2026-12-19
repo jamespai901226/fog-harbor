@@ -219,11 +219,14 @@ test("HP 和體力都滿的時候吃東西會被擋下來（不浪費）", () =>
   assert.equal(inv.count(p.inventory, "canned_food"), 0);
 });
 
-test("自由輸入「去廢墟C」：用地名往那個方向走一步", () => {
+test("自由輸入「去某地」：走路只能到旁邊 4 格，太遠會提示旁邊有什麼；跑步可以到同一直線 2 格", () => {
   const { g, p } = setup(); // 市民大道 F3
-  const r = LLM.validate(g, { type: "goto", place: "廢墟C" }); // 廢墟C 在 F6
-  assert.equal(r.ok, true);
-  assert.deepEqual(r.action, { type: "move", direction: "S", mode: "walk" });
+  const far = LLM.validate(g, { type: "goto", place: "廢墟C" }); // F6，太遠
+  assert.equal(far.ok, false);
+  assert.match(far.reason, /到不了[\s\S]*旁邊/);
+  const near = LLM.validate(g, { type: "goto", place: "紀念館" }); // F4，正南
+  assert.deepEqual(near.action, { type: "move", direction: "S", mode: "walk" });
+  const two = LLM.validate(g, { type: "goto", place: "影城百貨" }); // F5，跑 2 格
+  assert.deepEqual(two.action, { type: "move", direction: "S", mode: "run" });
   assert.equal(LLM.validate(g, { type: "goto", place: "火星" }).ok, false);
-  assert.equal(LLM.validate(g, { type: "goto", place: "市民大道" }).ok, false);
 });

@@ -78,7 +78,7 @@
       return { ok: true, action: { type: "move", direction: a.direction, mode } };
     }
     if (a.type === "goto") {
-      // 往某個地名走一步（用地圖上的名字比對，例如「去廢墟C」「到中央車站」）
+      // 往某個地名移動。走路只能到旁邊 4 格；跑步 2 格、載具 N 格可以到同一直線上更遠的地方
       const name = String(a.place || "").replace(/\s/g, "");
       const cells = Object.values(game.cells);
       const c = cells.find((x) => x.name === name) || cells.find((x) => name && (x.name.includes(name) || name.includes(x.name)));
@@ -86,11 +86,17 @@
       const dx = c.x - p.x, dy = c.y - p.y;
       if (!dx && !dy) return { ok: false, reason: `你已經在${c.name}了。` };
       const v = game.view().player;
-      const direction = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "E" : "W") : (dy > 0 ? "S" : "N");
-      const dist = Math.abs(direction === "E" || direction === "W" ? dx : dy);
-      if (p.vehicleId) return { ok: true, action: { type: "move", direction, mode: "vehicle", steps: Math.min(dist, v.vehicleSteps || 1) }, place: c.name };
-      const run = a.mode === "run" && v.canRun && dist >= 2;
-      return { ok: true, action: { type: "move", direction, mode: run ? "run" : "walk" }, place: c.name };
+      const reach = p.vehicleId ? v.vehicleSteps || 1 : v.canRun ? 2 : 1;
+      const dist = Math.abs(dx) + Math.abs(dy);
+      if ((dx && dy) || dist > reach) {
+        const near = Object.entries(DIRS).filter(([, [ex, ey]]) => game.inBounds(p.x + ex, p.y + ey))
+          .map(([d, [ex, ey]]) => `${DIR_NAMES[d]}邊是${game.cell(p.x + ex, p.y + ey).name}`).join("、");
+        const how = p.vehicleId ? `${v.vehicle.name}一回合最多直走 ${reach} 格` : v.canRun ? "跑步一回合最多直走 2 格" : "走路一回合只能到旁邊的格子";
+        return { ok: false, reason: `${c.name}（${root.FH.Game.coord(c.x, c.y)}）這回合到不了：${how}。旁邊：${near}。` };
+      }
+      const direction = dx > 0 ? "E" : dx < 0 ? "W" : dy > 0 ? "S" : "N";
+      if (p.vehicleId) return { ok: true, action: { type: "move", direction, mode: "vehicle", steps: dist } };
+      return { ok: true, action: { type: "move", direction, mode: dist === 2 ? "run" : "walk" } };
     }
     if (a.type === "use" || a.type === "drop") {
       if (!has(p.inventory, a.item_id)) return { ok: false, reason: "你身上沒有那樣東西。" };

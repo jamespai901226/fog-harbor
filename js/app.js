@@ -336,13 +336,14 @@
     if ([...$("move-mode").options].some((o) => o.value === prevMode && !o.disabled)) $("move-mode").value = prevMode;
     $("btn-skill").textContent = `技能：${p.skill.name}`;
     $("btn-skill").disabled = p.skill.used;
+    $("btn-skill").title = p.skill.used ? "這場已經用過了" : `${p.skill.text}（每場一次，不佔回合）`;
     const fighting = !!r.combat;
     for (const b of document.querySelectorAll("#actions .btns button")) {
       if (["search", "rest", "extract"].includes(b.dataset.act)) b.disabled = fighting;
     }
     $("btn-search").disabled = fighting || !loc.searchesLeft;
     $("btn-search-all").disabled = fighting || loc.searchesLeft < 2;
-    if (fighting) $("btn-skill").disabled = true;
+    if (fighting && ["intuition", "shortcut", "modify"].includes(p.skill.id)) $("btn-skill").disabled = true;
     $("btn-observe").textContent = fighting ? "防守" : "觀察（躲藏）";
     for (const b of document.querySelectorAll("#actions .dpad button")) b.title = fighting ? "戰鬥中移動 = 嘗試逃跑" : "";
     const ft = $("free-text");
@@ -616,6 +617,13 @@
         <li>被槍或刀打中可能<b>流血</b>，每回合 −4 HP，用繃帶止血。</li>
         <li>逃跑成功會跑到相鄰格，但有一半機率慌亂中掉一半東西。跑得比對方快、或在車上比較容易逃。</li>
         <li>打倒對方後，他的東西會散在地上，可以撿。</li>
+      </ul>`],
+    ["職業技能與戰術道具", `
+      <ul>
+        <li>每個職業有一個<b>技能</b>（按「技能」，每場一次、不佔回合）：</li>
+        <li>拾荒者【直覺】看到相鄰格的物品；外送員【抄小路】這回合移動沒聲音、不會被發現；警察【舉起手來】讓 C～A 級 NPC 連同夥投降、丟下東西；狙擊手【一擊必殺】下一擊必中、傷害 ×2；醫生【急救手術】回 60 HP、止血、治骨折；工程師【改裝】載具這場 +1 格、加滿油。</li>
+        <li>被動：狙擊手狙擊命中 +15%、醫生醫療用品效果 +50%、工程師不用撬棍就能開<b>中央銀行金庫</b>（其他人要帶撬棍）。</li>
+        <li>戰術道具（搜刮或黑市）：📦 <b>大型紙箱</b>躲 2 回合、💨 <b>煙霧彈</b>戰鬥中保證逃跑、💥 <b>閃光彈</b>讓對方一回合動不了、💉 <b>嗎啡</b> 3 回合減傷且流血不扣血。</li>
       </ul>`],
     ["槍與子彈", `
       <ul>
