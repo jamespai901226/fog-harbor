@@ -77,6 +77,21 @@
       const mode = p.vehicleId ? "vehicle" : a.mode === "run" ? "run" : "walk";
       return { ok: true, action: { type: "move", direction: a.direction, mode } };
     }
+    if (a.type === "goto") {
+      // 往某個地名走一步（用地圖上的名字比對，例如「去廢墟C」「到中央車站」）
+      const name = String(a.place || "").replace(/\s/g, "");
+      const cells = Object.values(game.cells);
+      const c = cells.find((x) => x.name === name) || cells.find((x) => name && (x.name.includes(name) || name.includes(x.name)));
+      if (!c) return { ok: false, reason: `地圖上找不到「${a.place || "那裡"}」。` };
+      const dx = c.x - p.x, dy = c.y - p.y;
+      if (!dx && !dy) return { ok: false, reason: `你已經在${c.name}了。` };
+      const v = game.view().player;
+      const direction = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "E" : "W") : (dy > 0 ? "S" : "N");
+      const dist = Math.abs(direction === "E" || direction === "W" ? dx : dy);
+      if (p.vehicleId) return { ok: true, action: { type: "move", direction, mode: "vehicle", steps: Math.min(dist, v.vehicleSteps || 1) }, place: c.name };
+      const run = a.mode === "run" && v.canRun && dist >= 2;
+      return { ok: true, action: { type: "move", direction, mode: run ? "run" : "walk" }, place: c.name };
+    }
     if (a.type === "use" || a.type === "drop") {
       if (!has(p.inventory, a.item_id)) return { ok: false, reason: "你身上沒有那樣東西。" };
       return { ok: true, action: { type: a.type, item_id: a.item_id } };

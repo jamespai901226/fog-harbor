@@ -208,3 +208,22 @@ test("一夥人一起遵守：跟其中一個不良少年談好，同一格的�
   g.act({ type: "attack", target: b.id }); // 打其中一個，整夥翻臉
   assert.equal(a.mood, -5);
 });
+
+test("HP 和體力都滿的時候吃東西會被擋下來（不浪費）", () => {
+  const { g, p } = setup();
+  inv.add(p.inventory, "canned_food", 1);
+  assert.throws(() => g.act({ type: "use", item_id: "canned_food" }), /已經是滿的/);
+  assert.equal(inv.count(p.inventory, "canned_food"), 1);
+  p.hp = 50;
+  g.act({ type: "use", item_id: "canned_food" });
+  assert.equal(inv.count(p.inventory, "canned_food"), 0);
+});
+
+test("自由輸入「去廢墟C」：用地名往那個方向走一步", () => {
+  const { g, p } = setup(); // 市民大道 F3
+  const r = LLM.validate(g, { type: "goto", place: "廢墟C" }); // 廢墟C 在 F6
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.action, { type: "move", direction: "S", mode: "walk" });
+  assert.equal(LLM.validate(g, { type: "goto", place: "火星" }).ok, false);
+  assert.equal(LLM.validate(g, { type: "goto", place: "市民大道" }).ok, false);
+});

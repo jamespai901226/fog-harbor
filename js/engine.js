@@ -782,6 +782,12 @@
         return;
       }
       if (!("heal" in eff || "stamina" in eff || "oxygen_turns" in eff || eff.stop_bleed || eff.cure_fracture)) throw new ActionError(`${it.name}現在不能使用。`);
+      const useful = ("heal" in eff && a.hp < a.maxHp) || ("stamina" in eff && a.stamina < maxSt) || (eff.stop_bleed && a.bleeding)
+        || (eff.cure_fracture && a.fractured) || "oxygen_turns" in eff;
+      if (a.isPlayer && !useful) {
+        const what = ["heal" in eff ? "HP" : "", "stamina" in eff ? "體力" : ""].filter(Boolean).join("和") || "狀態";
+        throw new ActionError(`你的${what}已經是滿的，現在用${it.name}只是浪費。${eff.stop_bleed ? "（你也沒有在流血）" : ""}`);
+      }
       inv.remove(a.inventory, id, 1);
       const parts = [];
       if ("heal" in eff) { a.hp = Math.min(a.maxHp, a.hp + eff.heal); parts.push(`HP ${a.hp}`); }

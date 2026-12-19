@@ -50,6 +50,7 @@ const PARSE_SYSTEM = `你是文字生存遊戲《霧港撤離》的「行動解�
 
 動作清單：
 {"type":"move","direction":"N|S|E|W","mode":"walk|run|vehicle"}   北=N 南=S 東=E 西=W
+{"type":"goto","place":"地名","mode":"walk|run"}  往地圖上某個地名前進一步（玩家說「去廢墟C」「到中央車站」「往雲頂大樓跑」時用；place 照抄玩家說的地名，不在 available_directions 也可以）
 {"type":"search"}                    快速搜刮目前地點（1 回合）
 {"type":"search_all"}                徹底搜刮：把這裡全部翻出來（2 回合；玩家說「全部搜」「仔細搜」時用）
 {"type":"rest"}                      休息
