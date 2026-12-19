@@ -137,3 +137,13 @@ test("嗎啡：3 回合內傷害 −30%、流血不扣血", () => {
   const r = g.applyHit({ isPlayer: false }, p, 100, { bleed: false });
   assert.ok(r.dmg <= 70 * 1.0 + 0.5 || /爆頭/.test(r.text));
 });
+
+test("試玩修正：背叛者在翻臉前看起來是「熱情的倖存者」、搜刮訊息的子彈用匣數、金庫上鎖會顯示在畫面上", () => {
+  const { g, p } = setup("police");
+  const t = g.newActor("botT", "阿芳", p.x, p.y, { kind: "survivor", personality: "traitor", leaveTurn: 99 });
+  assert.equal(g.label(t), "熱情的倖存者");
+  assert.equal(g.fmt([{ item_id: "ammo_9mm", qty: 30 }]), "9mm 彈匣 2 匣");
+  const bank = setup("police", "中央銀行");
+  assert.equal(bank.g.view().location.locked, true);
+  assert.ok(globalThis.FH_DATA.shop.some((s) => s.id === "crowbar"));
+});

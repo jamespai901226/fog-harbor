@@ -169,7 +169,7 @@ test("talkInfo 帶上個性、態度、雙方背包與對話紀錄", () => {
   assert.match(info.npc.persona, /暴徒/);
   assert.equal(info.npc.attitude, "戒備");
   assert.ok(info.npc.inventory.some((x) => x.id === "pistol"));
-  assert.equal(info.player.inventory[0].value, 600);
+  assert.equal(info.player.inventory[0].value_each, 600);
   assert.ok(JSON.stringify(info).length < 5000);
 });
 

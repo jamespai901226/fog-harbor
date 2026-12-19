@@ -386,12 +386,17 @@
     fmt(stacks) {
       const merged = [];
       for (const s of stacks) { const m = merged.find((x) => x.item_id === s.item_id); if (m) m.qty += s.qty; else merged.push({ ...s }); }
-      return merged.map((s) => item(s.item_id).name + (s.qty > 1 ? ` ×${s.qty}` : "")).join("、");
+      return merged.map((s) => {
+        const r = item(s.item_id).effects?.rounds;
+        if (r) { const m = Math.floor(s.qty / r), l = s.qty % r; return item(s.item_id).name + " " + [m ? `${m} 匣` : "", l ? `${l} 發` : ""].filter(Boolean).join(" + "); }
+        return item(s.item_id).name + (s.qty > 1 ? ` ×${s.qty}` : "");
+      }).join("、");
     }
     nm(a) { return a.isPlayer ? "你" : a.name; }
     npcDef(a) { return a.kind === "npc" ? D().npcs.find((n) => n.id === a.npcType) : null; }
     label(a) {
       if (a.kind === "npc") return `${this.npcDef(a).grade} 級`;
+      if (a.personality === "traitor" && !a.revealed) return "熱情的倖存者"; // 背叛前看不出來
       return D().settings.personalities[a.personality]?.label || "";
     }
     sameCell(a, b) { return a.x === b.x && a.y === b.y; }
@@ -824,7 +829,8 @@
           this.inBounds(x, y) && !this.isLava(x, y) && (!a.vehicleId || D().map.types[this.cell(x, y).type].vehicle));
         if (!options.length) throw new ActionError("四周都沒有路可以逃。");
         inv.remove(a.inventory, id, 1);
-        const [x, y] = this.rng.choice(options);
+        const safe = options.filter(([x, y]) => !this.covered(x, y) && !this.inBomb(x, y));
+        const [x, y] = this.rng.choice(safe.length ? safe : options);
         this.endCombat(a);
         if (a.vehicleId) { const v = this.vehicles[a.vehicleId]; v.x = x; v.y = y; }
         a.x = x; a.y = y;
@@ -1044,7 +1050,7 @@
       const who = `${o.name}（${this.label(o)}）`;
       // 背叛者：談和之後還是可能突然翻臉
       if (o.peace && o.personality === "traitor" && (pSees || oSees) && this.rng.random() < D().settings.talk.betray_chance) {
-        o.peace = false; o.mood = -5;
+        o.peace = false; o.mood = -5; o.revealed = true;
         this.seen[o.id] = true;
         this.say(`${o.name}突然掏出武器：「抱歉啦，你的背包比較重要。」`, "danger");
         return this.startCombat(o, p, true);
@@ -1398,7 +1404,7 @@
     /** 給 LLM 看的對話對象資訊。 */
     talkInfo(id) {
       const o = this.actors[id], t = D().settings.talk, p = this.player;
-      const list = (a) => a.inventory.filter((s) => s.qty > 0).map((s) => ({ id: s.item_id, name: item(s.item_id).name, qty: s.qty, value: this.valueOf(s.item_id, s.qty) }));
+      const list = (a) => a.inventory.filter((s) => s.qty > 0).map((s) => ({ id: s.item_id, name: item(s.item_id).name, qty: s.qty, value_each: item(s.item_id).value || 0 }));
       return {
         npc: { name: o.name, role: this.label(o), persona: t.personas[this.talkKey(o)] || "", mood: this.moodOf(o), attitude: this.moodLabel(o),
           condition: o.hp / o.maxHp > 0.75 ? "看起來沒事" : o.hp / o.maxHp > 0.4 ? "受了傷" : "傷得很重", weapon: this.weaponFor(o).name, inventory: list(o), fighting_you: p.combat === o.id,
@@ -1867,6 +1873,7 @@
         location: {
           name: c.name, coord: coord(c.x, c.y), label: d.map.types[c.type].label, description: this.locationText,
           searchesLeft: c.draws.length, searchLimit: c.draws.length + c.searched,
+          locked: c.type === "vault" && !D().professions[p.profession]?.passive?.open_vault && !inv.count(p.inventory, D().settings.vault_lock.tool),
           ground: c.ground.map((s) => itemView(s, false)), corpses: c.corpses.map((x) => x.name),
           vehicles: Object.values(this.vehicles).filter((v) => v.x === p.x && v.y === p.y && v.id !== p.vehicleId).map(vehView),
           extraction: here && { name: here.name, requirement: this.requirementText(here.requirement) },

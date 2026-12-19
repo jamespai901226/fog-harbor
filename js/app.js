@@ -200,7 +200,7 @@
       : it.category === "diamond" ? `<span class="tag">💎 帶出去可升級</span>`
       : it.capacity ? `<span class="tag">${it.capacity} 格</span>`
       : it.durability != null ? `<span class="tag">耐久 ${it.durability}</span>` : "";
-    const hint = it.hint ? `<span class="tag hint" title="${esc(it.hint)}">🔑 ${esc(it.hint)}</span>` : "";
+    const hint = it.hint ? `<span class="tag hint" title="${esc(it.hint)}">${it.category === "key" ? "🔑" : "💡"} ${esc(it.hint)}</span>` : "";
     const cal = it.caliber ? `<span class="tag">用 ${esc(it.caliber)}</span>` : "";
     return `<li class="${gun ? "gun" : ""}"><span class="name r-${it.rarity}">${esc(it.name)}${it.qty > 1 ? ` ×${it.qty}` : ""}${w && w.equipped ? `<span class="equipped">持用中</span>` : ""} ${cal}${extra}${hint}</span>
       <span class="muted">${it.weight}kg</span>
@@ -300,6 +300,7 @@
     const loc = r.location;
     $("location").innerHTML = `<h2><span class="coord">${loc.coord}</span> ${esc(loc.name)} <span class="muted small">${esc(loc.label)}｜可搜 ${loc.searchesLeft}/${loc.searchLimit}</span></h2>
       <div class="desc-box">${esc(loc.description)}</div>
+      ${loc.locked && loc.searchesLeft ? `<div class="alert">🔒 金庫門鎖住了：要帶<b>撬棍</b>（商店、黑市有賣）或用<b>工程師</b>才能搜刮這裡。</div>` : ""}
       ${r.playerInBomb ? `<div class="alert ${r.playerIndoor ? "safe" : ""}">${r.playerIndoor ? "🏠 你在岩漿彈紅區裡，但待在室內可以躲過。" : "🌋 下回合岩漿彈會落在這裡！快離開紅區或躲進室內（車站、商場、醫院……）。"}</div>` : ""}
       ${r.ruin ? `<div class="alert feature">🧱 廢墟：躲 1 回合，不會被發現、岩漿彈和火山灰都傷不到你（10% 機率餘震崩塌）。
         ${r.ruin.canHide ? `<button data-hide-ruin="1">躲進廢墟（1 回合）</button>` : p.inRuin ? "" : `<span class="muted">${r.ruin.cooldown ? `還要 ${r.ruin.cooldown} 回合才能再躲` : "現在不能躲"}</span>`}</div>` : ""}
@@ -341,8 +342,8 @@
     for (const b of document.querySelectorAll("#actions .btns button")) {
       if (["search", "rest", "extract"].includes(b.dataset.act)) b.disabled = fighting;
     }
-    $("btn-search").disabled = fighting || !loc.searchesLeft;
-    $("btn-search-all").disabled = fighting || loc.searchesLeft < 2;
+    $("btn-search").disabled = fighting || !loc.searchesLeft || loc.locked;
+    $("btn-search-all").disabled = fighting || loc.searchesLeft < 2 || loc.locked;
     if (fighting && ["intuition", "shortcut", "modify"].includes(p.skill.id)) $("btn-skill").disabled = true;
     $("btn-observe").textContent = fighting ? "防守" : "觀察（躲藏）";
     for (const b of document.querySelectorAll("#actions .dpad button")) b.title = fighting ? "戰鬥中移動 = 嘗試逃跑" : "";
@@ -351,6 +352,10 @@
     if (tt && (tt.status !== "alive" || !r.people.concat(r.combat || []).some((o) => o.id === tt.id))) S.talkTarget = null;
     ft.classList.toggle("hidden", !LLM.enabled() && !S.talkTarget);
     ft.classList.toggle("talking", !!S.talkTarget);
+    let chip = $("talk-chip");
+    if (!chip) { chip = document.createElement("div"); chip.id = "talk-chip"; ft.parentNode.insertBefore(chip, ft); chip.addEventListener("click", () => { S.talkTarget = null; renderRaid(); }); }
+    chip.classList.toggle("hidden", !S.talkTarget);
+    if (S.talkTarget) chip.innerHTML = `💬 正在和 <b>${esc(S.game.actors[S.talkTarget].name)}</b> 說話，打的字都會說給對方聽。<button class="mini">結束對話（Esc）</button>`;
     ft.disabled = S.parsing;
     ft.dataset.ph = ft.dataset.ph || ft.placeholder;
     ft.placeholder = S.parsing ? (S.talkTarget ? "🤖 對方正在想怎麼回你……" : "🤖 AI 正在理解你的指令……（約 5～20 秒）")
@@ -420,12 +425,17 @@
       if (g.turn > before || g.over) requestStory(g, before);
     });
   }
-  const act = (action) => play((g) => g.act(action));
+  const act = (action) => { if (action.type !== "talk") S.talkTarget = null; return play((g) => g.act(action)); };
 
   // 自由行動：LLM 只把文字翻成動作，能不能做由引擎決定
   /** 對話：LLM 扮演對方並判讀語氣；送禮、交易、停火與否由引擎決定。 */
   async function talkTo(id, message) {
     const g = S.game;
+    const o = g.actors[id], per = window.FH_DATA.settings.talk.per_turn;
+    if (o && !g.player.combat && o.talkTurn === g.turn && (o.talkCount || 0) >= per) {
+      S.talkTarget = null; $("free-text").value = ""; renderRaid();
+      return toast(`${o.name}不耐煩地揮揮手：先做點什麼再說吧。（每回合最多對同一個人說 ${per} 句）已結束對話，現在輸入的是一般行動。`);
+    }
     S.parsing = true; S.talkTarget = id;
     $("free-text").value = "";
     renderRaid();
@@ -452,7 +462,7 @@
     try {
       const res = await LLM.parse(g, text);
       if (S.game !== g || g.over) return;
-      g.log.push({ turn: g.turn, text: `你：「${text}」→ ${res.reply || (res.ok ? "照做" : "做不到")}`, kind: "you" });
+      g.log.push({ turn: g.turn, text: `你：「${text}」→ ${res.ok ? res.reply || "照做" : res.reason || res.reply || "做不到"}`, kind: "you" });
       if (!res.ok) { renderRaid(); return toast(res.reason || res.reply || "這個版本還做不到。"); }
       const a = res.action;
       if (a.type === "talk") { S.parsing = false; return talkTo(a.target, a.message); }

@@ -1091,7 +1091,8 @@
           "ruin",
           "street",
           "station"
-        ]
+        ],
+        "hint": "可以撬開中央銀行（C5）的金庫"
       },
       {
         "id": "repair_kit",
@@ -1711,6 +1712,21 @@
         "level": 2
       },
       {
+        "id": "crowbar",
+        "price": 120,
+        "level": 1
+      },
+      {
+        "id": "cardboard_box",
+        "price": 60,
+        "level": 1
+      },
+      {
+        "id": "smoke_grenade",
+        "price": 150,
+        "level": 1
+      },
+      {
         "id": "small_backpack",
         "price": 100,
         "level": 1
@@ -2137,7 +2153,8 @@
           "cardboard_box",
           "smoke_grenade",
           "flashbang",
-          "morphine"
+          "morphine",
+          "crowbar"
         ]
       },
       "talk": {

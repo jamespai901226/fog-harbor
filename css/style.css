@@ -253,3 +253,7 @@ details.market summary { cursor: pointer; color: #ffd98a; }
 #free-text.talking { border-color: #c9a640; box-shadow: 0 0 0 2px rgba(201, 166, 64, .25); }
 
 .tag.hint { background: #2a2410; color: #ffd98a; border-color: #6b5a2a; white-space: normal; }
+
+#talk-chip { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: .4rem 0 .3rem; padding: .3rem .6rem;
+  background: #2a2410; border: 1px solid #6b5a2a; border-radius: 6px; color: #ffd98a; font-size: .85rem; cursor: pointer; }
+#talk-chip.hidden { display: none; }
