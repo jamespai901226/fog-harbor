@@ -318,6 +318,9 @@
     const ft = $("free-text");
     ft.classList.toggle("hidden", !LLM.enabled());
     ft.disabled = S.parsing;
+    ft.dataset.ph = ft.dataset.ph || ft.placeholder;
+    ft.placeholder = S.parsing ? "🤖 AI 正在理解你的指令……（約 5～20 秒）" : ft.dataset.ph;
+    ft.classList.toggle("thinking", !!S.parsing);
 
     // 戰況
     $("log").innerHTML = r.log.map((l) => `<div class="${l.kind}"><span class="t">T${l.turn}</span>${esc(l.text)}</div>`).join("");

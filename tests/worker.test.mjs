@@ -5,10 +5,15 @@ import worker, { extractJSON } from "../worker/worker.js";
 
 const ENV = { API_KEY: "secret-key", ALLOWED_ORIGINS: "https://james.github.io,null", RATE_LIMIT_PER_MIN: "1000" };
 let upstream; // 最近一次送到 LLM 的請求
-function mockLLM(content, status = 200) {
+// 依網址回傳 Gemini 原生或 OpenAI 相容的格式
+function mockLLM(content, status = 200, { thought = null } = {}) {
   globalThis.fetch = async (url, init) => {
     upstream = { url, init, body: JSON.parse(init.body) };
-    return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status });
+    if (status !== 200) return new Response(JSON.stringify({ error: { message: "API key not valid", status: "INVALID_ARGUMENT" } }), { status });
+    const body = url.includes(":generateContent")
+      ? { candidates: [{ content: { parts: [...(thought ? [{ text: thought, thought: true }] : []), { text: content }] }, finishReason: "STOP" }] }
+      : { choices: [{ message: { content } }] };
+    return new Response(JSON.stringify(body), { status });
   };
 }
 const req = (path, body, origin = "https://james.github.io", ip = "1.1.1.1") =>
@@ -23,25 +28,55 @@ test("extractJSON 容忍 ```json 包裝與多餘文字", () => {
   assert.throws(() => extractJSON("沒有 JSON"));
 });
 
-test("parse：金鑰放在 Authorization、提示詞在 Worker 端、玩家輸入被標記為不可信", async () => {
+test("parse：預設走 Gemini 原生 API，金鑰放在 x-goog-api-key、提示詞在 Worker 端、玩家輸入被標記為不可信", async () => {
   mockLLM('{"action":{"type":"move","direction":"N","mode":"run"},"reply":"往北跑"}');
   const res = await worker.fetch(req("/parse", { text: "往北跑！", context: { location: "北站" } }), ENV);
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { action: { type: "move", direction: "N", mode: "run" }, reply: "往北跑" });
-  assert.equal(upstream.init.headers.Authorization, "Bearer secret-key");
-  assert.match(upstream.url, /generativelanguage\.googleapis\.com\/v1beta\/openai\/chat\/completions$/);
-  assert.equal(upstream.body.model, "gemini-3.8-flash");
-  assert.match(upstream.body.messages[0].content, /行動解析器/);
-  assert.match(upstream.body.messages[1].content, /不可信[\s\S]*<<<往北跑！>>>/);
+  assert.equal(upstream.init.headers["x-goog-api-key"], "secret-key");
+  assert.equal(upstream.init.headers.Authorization, undefined);
+  assert.match(upstream.url, /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/);
+  assert.match(upstream.body.systemInstruction.parts[0].text, /行動解析器/);
+  assert.match(upstream.body.contents[0].parts[0].text, /不可信[\s\S]*<<<往北跑！>>>/);
+  assert.equal(upstream.body.generationConfig.responseMimeType, "application/json");
   assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://james.github.io");
 });
 
-test("REASONING_EFFORT 有設才送", async () => {
+test("Gemini 思考程度預設 MINIMAL，可以改；思考內容不會混進回覆", async () => {
+  mockLLM('{"text":"風很燙。"}', 200, { thought: "我先想一下……" });
+  const n = await (await worker.fetch(req("/narrate", { context: {}, events: ["休息"] }), ENV)).json();
+  assert.equal(n.text, "風很燙。");
+  assert.deepEqual(upstream.body.generationConfig.thinkingConfig, { thinkingLevel: "MINIMAL" });
+  await worker.fetch(req("/narrate", { context: {}, events: ["休息"] }), { ...ENV, THINKING_LEVEL: "low" });
+  assert.deepEqual(upstream.body.generationConfig.thinkingConfig, { thinkingLevel: "LOW" });
+  await worker.fetch(req("/narrate", { context: {}, events: ["休息"] }), { ...ENV, THINKING_LEVEL: "" });
+  assert.equal(upstream.body.generationConfig.thinkingConfig, undefined);
+});
+
+test("PROVIDER=openai 時走 OpenAI 相容端點（Bearer 金鑰、REASONING_EFFORT 有設才送）", async () => {
   mockLLM('{"text":"風很燙。"}');
-  await worker.fetch(req("/narrate", { context: {}, events: ["休息"] }), ENV);
+  const env = { ...ENV, PROVIDER: "openai", API_BASE: "https://api.example.com/v1/", MODEL: "gpt-x" };
+  const n = await (await worker.fetch(req("/narrate", { context: {}, events: ["休息"] }), env)).json();
+  assert.equal(n.text, "風很燙。");
+  assert.equal(upstream.url, "https://api.example.com/v1/chat/completions");
+  assert.equal(upstream.init.headers.Authorization, "Bearer secret-key");
   assert.equal("reasoning_effort" in upstream.body, false);
-  await worker.fetch(req("/narrate", { context: {}, events: ["休息"] }), { ...ENV, REASONING_EFFORT: "low" });
+  await worker.fetch(req("/narrate", { context: {}, events: ["休息"] }), { ...env, REASONING_EFFORT: "low" });
   assert.equal(upstream.body.reasoning_effort, "low");
+});
+
+test("健康檢查 ?test=1 會實際呼叫一次 LLM，金鑰錯了會顯示原因", async () => {
+  mockLLM('{"ok":true,"msg":"你好，霧港！"}');
+  const ok = await (await worker.fetch(req("/?test=1"), ENV)).json();
+  assert.equal(ok.test, "成功");
+  assert.equal(ok.reply, "你好，霧港！");
+  mockLLM("", 400);
+  const res = await worker.fetch(req("/?test=1"), ENV);
+  const bad = await res.json();
+  assert.equal(res.status, 502);
+  assert.equal(bad.test, "失敗");
+  assert.match(bad.error, /400.*API key not valid/);
+  assert.equal(JSON.stringify(bad).includes("secret-key"), false);
 });
 
 test("narrate 與 report 回傳格式", async () => {
@@ -84,7 +119,7 @@ test("限流與健康檢查（不洩漏金鑰）", async () => {
   for (let i = 0; i < 3; i++) codes.push((await worker.fetch(req("/narrate", { events: ["a"] }, undefined, "9.9.9.9"), env)).status);
   assert.deepEqual(codes, [200, 200, 429]);
   const h = await (await worker.fetch(req("/"), ENV)).json();
-  assert.deepEqual(h, { ok: true, game: "fog-harbor", llm: "api" });
+  assert.equal(h.ok, true); assert.equal(h.llm, "api"); assert.equal(h.provider, "gemini");
   assert.equal(JSON.stringify(h).includes("secret"), false);
 });
 
@@ -94,4 +129,13 @@ test("沒有金鑰時改用 Workers AI 綁定", async () => {
   const n = await (await worker.fetch(req("/narrate", { events: ["a"] }, "x"), env)).json();
   assert.equal(n.text, "灰。");
   assert.match(called, /^@cf\//);
+});
+
+test("直接在網址列打開（沒有 Origin）可以用 ?test=1；別的網站的網頁照樣被擋", async () => {
+  mockLLM('{"ok":true,"msg":"你好"}');
+  const direct = new Request("https://w.example/?test=1", { headers: { "CF-Connecting-IP": "2.2.2.2" } });
+  const res = await worker.fetch(direct, ENV);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).test, "成功");
+  assert.equal((await worker.fetch(req("/narrate", { events: ["a"] }, "https://evil.example"), ENV)).status, 403);
 });

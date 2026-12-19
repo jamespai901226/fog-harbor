@@ -6,12 +6,15 @@ main = "worker.js"
 compatibility_date = "2026-12-01"
 
 [vars]
-API_BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
-MODEL = "gemini-3.8-flash"
-REASONING_EFFORT = "low"
+MODEL = "gemini-3.5-flash-lite"
+THINKING_LEVEL = "MINIMAL"
 # 上線後改成你的 GitHub Pages 網址；null 代表本機直接開 index.html
-ALLOWED_ORIGINS = "*"
+ALLOWED_ORIGINS = "https://jamespai901226.github.io,null"
 RATE_LIMIT_PER_MIN = "40"
+
+# 改用 OpenAI 相容的服務（OpenAI、Groq、OpenRouter……）：
+# PROVIDER = "openai"
+# API_BASE = "https://api.openai.com/v1"
 
 # 不想用外部金鑰的話，可以改用 Cloudflare 自己的 Workers AI：
 # 拿掉 API_KEY，把 MODEL 改成 @cf/meta/llama-3.3-70b-instruct-fp8-fast，再打開下面兩行

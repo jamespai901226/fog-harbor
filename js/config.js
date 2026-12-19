@@ -4,7 +4,7 @@
 // 玩家也可以在安全屋的「AI 設定」暫時換成別的網址（只存在自己的瀏覽器）。
 (function (root) {
   root.FH_CONFIG = {
-    llmEndpoint: "",
-    timeoutMs: 20000,
+    llmEndpoint: "https://fog-harbor-llm.hoshikawanekochan.workers.dev",
+    timeoutMs: 40000,
   };
 })(typeof window !== "undefined" ? window : globalThis);

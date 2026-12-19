@@ -38,7 +38,7 @@
 
 預設接 Google Gemini 的免費方案：到 [Google AI Studio](https://aistudio.google.com/apikey) 建立 API key。
 
-想用別家也可以，只要是 OpenAI 相容的 API（OpenAI、Groq、OpenRouter……），改 `API_BASE` 和 `MODEL` 就好。
+想用別家也可以：只要是 OpenAI 相容的 API（OpenAI、Groq、OpenRouter……），加設 `PROVIDER=openai`、`API_BASE` 和 `MODEL` 就好。
 
 ### 2. 建立 Worker（網頁後台，不用裝任何東西）
 
@@ -49,12 +49,16 @@
    | 名稱 | 類型 | 值 |
    | --- | --- | --- |
    | `API_KEY` | **Secret** | 你的金鑰 |
-   | `MODEL` | Text | `gemini-3.8-flash` |
-   | `REASONING_EFFORT` | Text | `low` |
+   | `MODEL` | Text | `gemini-3.5-flash-lite` |
+   | `THINKING_LEVEL` | Text | `MINIMAL` |
    | `ALLOWED_ORIGINS` | Text | `https://<帳號>.github.io,null` |
 
    `ALLOWED_ORIGINS` 只填網域，不要加 repo 路徑。`null` 代表本機直接開 `index.html`。
-4. 用瀏覽器打開 `https://fog-harbor-llm.<你的子網域>.workers.dev/`，看到 `"llm":"api"` 就成功了。
+4. 用瀏覽器打開 `https://fog-harbor-llm.<你的子網域>.workers.dev/?test=1`，看到 `"test":"成功"` 就代表金鑰和模型都能用。失敗的話 `error` 會寫原因。
+
+實測 `gemini-3.5-flash-lite` 每次回應 0.4～1 秒；`gemini-3.8-flash` 文筆較好但要 9～27 秒（而且不支援 `MINIMAL`，要改 `LOW`）。
+
+Worker 走 Gemini 原生 API，新版（`AQ.` 開頭）和舊版（`AIza` 開頭）的金鑰都能用。新版金鑰不能用在 Gemini 的 OpenAI 相容端點，所以預設不走那條。
 
 （會用指令的話：`cd worker`、`npx wrangler secret put API_KEY`、`npx wrangler deploy`，其他設定在 `wrangler.toml`。）
 
@@ -99,7 +103,7 @@ tests/              自動測試（node --test）
 
 調數值：改 `js/data.js`，重新整理頁面就生效。
 
-**每次更新網站前**，把 `index.html` 裡所有的 `?v=0.7.1` 改成新的版本號（例如 `?v=0.7.1`），標題旁的版本號也一起改。這樣玩家的瀏覽器會強制抓新檔案，不會出現「新頁面配舊程式」導致按鈕沒反應的狀況。
+**每次更新網站前**，把 `index.html` 裡所有的 `?v=0.7.2` 改成新的版本號（例如 `?v=0.7.2`），標題旁的版本號也一起改。這樣玩家的瀏覽器會強制抓新檔案，不會出現「新頁面配舊程式」導致按鈕沒反應的狀況。
 
 跑測試（需要 [Node.js](https://nodejs.org/) 18 以上）：
 

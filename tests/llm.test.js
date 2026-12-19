@@ -53,7 +53,11 @@ test("給解析器的狀態只含可用方向與現有物品", () => {
 function place(g, x, y) { g.player.x = x; g.player.y = y; }
 
 test("沒設代理時是關閉狀態，日報用固定模板", () => {
+  const saved = globalThis.FH_CONFIG.llmEndpoint;
+  globalThis.FH_CONFIG.llmEndpoint = "";
   assert.equal(llm.enabled(), false);
+  globalThis.FH_CONFIG.llmEndpoint = saved;
+  assert.equal(llm.enabled(), !!saved);
   const g = game();
   g.result = { outcome: "extracted", turn: 14, point: "南岸渡口", valuables: [{ item_id: "laptop", qty: 2 }], totalValue: 1400 };
   const r = llm.templateReport(g);

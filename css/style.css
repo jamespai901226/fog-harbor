@@ -221,3 +221,5 @@ button.unlock { margin-left: .4em; border-color: #9fe8ff; color: #9fe8ff; }
 .sw.intel { outline: 2px dashed #ffcf4a; }
 .profs label.locked { opacity: 1; }
 .profs label.locked b, .profs label.locked .desc, .profs label.locked input { opacity: .45; }
+#free-text.thinking { border-color: var(--accent2); animation: think 1.2s ease-in-out infinite; }
+@keyframes think { 50% { box-shadow: 0 0 0 3px rgba(66, 224, 208, .35); } }
