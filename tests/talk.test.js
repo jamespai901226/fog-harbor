@@ -109,7 +109,7 @@ test("交易：引擎依好感度判斷划不划算，成交才交換", () => {
   g.act({ type: "talk", target: t.id, message: "繃帶換你的子彈", reply: "你在開玩笑？", attitude: 0,
     deal: { player_gives: { item_id: "bandage", qty: 1 }, npc_gives: { item_id: "ammo_9mm", qty: 15 } } });
   assert.equal(inv.count(p.inventory, "ammo_9mm"), 0);
-  assert.ok(g.log.some((l) => /不划算/.test(l.text)));
+  assert.ok(g.log.some((l) => /交易沒成立/.test(l.text)));
   inv.add(p.inventory, "watch", 1);
   g.act({ type: "talk", target: t.id, message: "那用名錶換", reply: "成交。", attitude: 0,
     deal: { player_gives: { item_id: "watch", qty: 1 }, npc_gives: { item_id: "ammo_9mm", qty: 15 } } });
@@ -195,4 +195,16 @@ test("試玩修正：起始槍已上膛、上下車不佔回合、說過話的�
   g2.encounters();
   assert.notEqual(g2.ambushable[w.id], g2.turn + 1);
   assert.match(g2.talkInfo(w.id).npc.trade_rule, /0\.64|0\.80/);
+});
+
+test("一夥人一起遵守：跟其中一個不良少年談好，同一格的同夥也停火、不會再偷襲", () => {
+  const { g, p } = setup(); calm(g);
+  const a = npc(g, "punk"), b = npc(g, "punk");
+  g.startCombat(a, p, false);
+  g.act({ type: "talk", target: a.id, message: "錢給你", reply: "滾吧。", attitude: 2 });
+  assert.ok((b.truceUntil || 0) > g.turn);
+  assert.equal(g.fireChanceAt(b, p), 0);
+  assert.ok(g.log.some((l) => /同夥也跟著收手/.test(l.text)));
+  g.act({ type: "attack", target: b.id }); // 打其中一個，整夥翻臉
+  assert.equal(a.mood, -5);
 });

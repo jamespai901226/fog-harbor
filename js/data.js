@@ -1867,6 +1867,7 @@
         "vehicle_stealth": -0.2,
         "observe_reveal": 0.7,
         "busy_stealth": -0.15,
+        "bot_vs_bot": 0.5,
         "ambush_hit": 0.2,
         "hidden_target_hit": -0.2,
         "vehicle_target_hit": -0.15,

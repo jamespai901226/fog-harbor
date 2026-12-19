@@ -930,7 +930,8 @@
           const pair = [a.id, b.id].sort().join("|");
           if (!(ab || ba) || this.met[pair]) continue;
           this.met[pair] = true;
-          if (this.rng.random() < Math.max(ab ? this.fireChance(a) : 0, ba ? this.fireChance(b) : 0)) {
+          // AI 之間比較少開打（倖存者彼此多半互相迴避），不然撐不到中後期
+          if (this.rng.random() < (C().bot_vs_bot ?? 1) * Math.max(ab ? this.fireChance(a) : 0, ba ? this.fireChance(b) : 0)) {
             const striker = ab && (!ba || this.fireChance(a) >= this.fireChance(b)) ? a : b;
             this.startCombat(striker, striker === a ? b : a, !(ab && ba));
           }
@@ -1003,7 +1004,7 @@
       if (!p.combat) {
         if (o.combat) throw new ActionError(`${o.name}正在跟別人打。`);
         if (o.peace || (o.truceUntil || 0) > this.turn) this.say(`${o.name}不敢相信你會翻臉。`, "danger");
-        o.peace = false; o.truceUntil = 0; o.mood = -5;
+        for (const m of [o, ...this.groupOf(o)]) { m.peace = false; m.truceUntil = 0; m.mood = -5; }
         const ambush = this.ambushable[o.id] === this.turn;
         if (ambush) this.say(`你趁${o.name}沒注意，發動偷襲！`, "combat");
         this.startCombat(p, o, ambush);
@@ -1362,6 +1363,23 @@
         this.say(`談判破裂！${o.name}舉起了武器。`, "danger");
         this.startCombat(o, p, false);
       }
+      if (o.peace || (o.truceUntil || 0) > this.turn) this.syncGroup(o);
+    }
+
+    /** 同一格、同一種 NPC 算一夥（例如一群不良少年、一隊殘兵）：談好的條件全夥人一起遵守。 */
+    groupOf(o) {
+      if (o.kind !== "npc") return [];
+      return Object.values(this.actors).filter((m) => m !== o && m.status === "alive" && m.kind === "npc" && m.npcType === o.npcType && this.sameCell(m, o));
+    }
+    syncGroup(o) {
+      const p = this.player, group = this.groupOf(o);
+      for (const m of group) {
+        m.mood = Math.max(this.moodOf(m), o.mood);
+        if (o.peace) m.peace = true;
+        if ((o.truceUntil || 0) > (m.truceUntil || 0)) m.truceUntil = o.truceUntil;
+        if ((m.peace || (m.truceUntil || 0) > this.turn) && p.combat === m.id) this.endCombat(p);
+      }
+      if (group.length && (o.peace || (o.truceUntil || 0) > this.turn)) this.say(`${o.name}的同夥也跟著收手了。`, "info");
     }
 
     giveItem(from, to, id, qty) {
@@ -1391,7 +1409,7 @@
       if (inv.count(o.inventory, get.item_id) < oq) return this.say(`${o.name}身上沒有${item(get.item_id).name}。`);
       const ratio = this.tradeRatio(p, o);
       const offer = this.valueOf(give.item_id, gq), want = this.valueOf(get.item_id, oq);
-      if (offer < want * ratio) return this.say(`${o.name}搖搖頭：這筆交易不划算。（對方要價值 ${Math.ceil(want * ratio)} 以上，你出 ${offer}）`, "info");
+      if (offer < want * ratio) return this.say(`（交易沒成立：${o.name}要價值 ${Math.ceil(want * ratio)} 以上的東西，你出的只值 ${offer}）`, "info");
       this.giveItem(p, o, give.item_id, gq);
       this.giveItem(o, p, get.item_id, oq);
       this.say(`成交！你用${item(give.item_id).name}${gq > 1 ? ` ×${gq}` : ""}換到${item(get.item_id).name}${oq > 1 ? ` ×${oq}` : ""}。`, "loot");
