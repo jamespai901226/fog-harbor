@@ -60,7 +60,7 @@
         v.market ? "黑市商人" : null, v.airdropHere ? "空投箱" : null].filter(Boolean),
       available_directions: dirs,
       inventory: p.inventory.map((i) => ({ id: i.id, name: i.name, qty: i.qty, ...(i.weapon && i.weapon.mag ? { loaded: i.weapon.loaded, mag: i.weapon.mag } : {}) })),
-      people: v.people.map((o) => ({ id: o.id, name: o.name, label: o.label })),
+      people: v.people.map((o) => ({ id: o.id, name: o.name, label: o.label, can_talk: o.canTalk })),
       in_combat: v.combat ? { id: v.combat.id, name: v.combat.name } : null,
       ground: loc.ground.map((i) => ({ id: i.id, name: i.name, qty: i.qty })),
     };
@@ -88,6 +88,15 @@
       if (!target) return { ok: false, reason: people.length ? "不知道你要攻擊誰。" : "這裡沒有你看得到的人。" };
       return { ok: true, action: { type: "attack", target: target.id } };
     }
+    if (a.type === "talk") {
+      const people = game.view().people;
+      const target = people.find((o) => o.id === a.target) || (game.player.combat ? game.view().combat : null) || (people.length === 1 ? people[0] : null);
+      if (!target) return { ok: false, reason: people.length ? "不知道你要跟誰說話。" : "這裡沒有你看得到的人。" };
+      if (!target.canTalk) return { ok: false, reason: `${target.name}聽不懂人話。` };
+      const message = String(a.message || "").trim().slice(0, 80);
+      if (!message) return { ok: false, reason: "要說什麼呢？" };
+      return { ok: true, action: { type: "talk", target: target.id, message } };
+    }
     if (a.type === "flee") {
       if (!game.player.combat) return { ok: false, reason: "你現在沒有在戰鬥。" };
       return { ok: true, action: { type: "flee" } };
@@ -109,6 +118,40 @@
     const out = await call("/parse", { text: String(text).slice(0, 200), context: parseContext(game) });
     const v = validate(game, out.action);
     return { ...v, reply: out.reply || "" };
+  }
+
+  // ---------------------------------------------------------------- NPC 對話與談判
+  /** 檢查 LLM 的對話判讀：物品必須真的在對應的人身上，數字夾在合理範圍。 */
+  function validateTalk(game, id, out) {
+    const o = game.actors[id], p = game.player;
+    const owns = (a, x) => x && typeof x === "object" && a.inventory.some((s) => s.item_id === x.item_id)
+      ? { item_id: x.item_id, qty: Math.max(1, Math.floor(Number(x.qty) || 1)) } : null;
+    const deal = out.deal && typeof out.deal === "object" ? { player_gives: owns(p, out.deal.player_gives), npc_gives: owns(o, out.deal.npc_gives) } : null;
+    return {
+      reply: String(out.reply || "……").slice(0, 120),
+      attitude: Math.max(-2, Math.min(2, Math.round(Number(out.attitude) || 0))),
+      gift: owns(p, out.gift),
+      deal: deal && deal.player_gives && deal.npc_gives ? deal : null,
+    };
+  }
+
+  const POSITIVE = /別開槍|不要開槍|朋友|合作|和平|冷靜|不想打|放過|一起|幫|拜託|求求|談談|停火|沒有惡意|路過/;
+  const NEGATIVE = /滾|去死|殺了你|笨|廢物|白痴|搶|閉嘴|找死|宰了/;
+  const LINES = {
+    up: ["……好吧，你看起來不像壞人。", "行，我不想惹麻煩。", "算你會說話。"],
+    zero: ["你說什麼？大聲點。", "……", "我沒空跟你廢話。"],
+    down: ["你說什麼？再說一次試試看。", "找死嗎？", "你最好想清楚再開口。"],
+  };
+  /** 離線模板：沒有 AI 代理時，用關鍵字粗略判斷語氣。 */
+  function templateTalk(game, id, message) {
+    const att = POSITIVE.test(message) ? 1 : NEGATIVE.test(message) ? -1 : 0;
+    const lines = LINES[att > 0 ? "up" : att < 0 ? "down" : "zero"];
+    return { reply: lines[Math.floor(Math.random() * lines.length)], attitude: att, gift: null, deal: null };
+  }
+
+  async function talk(game, id, message) {
+    const out = await call("/talk", { message: String(message).slice(0, 80), context: game.talkInfo(id) });
+    return validateTalk(game, id, out);
   }
 
   // ---------------------------------------------------------------- 敘事者
@@ -150,6 +193,6 @@
       body: `【本報訊】一名${c.profession}於第 ${c.turn} 回合${c.cause}。搜救人員表示，火山灰中的遺物恐怕已無法尋回。這是本次撤離行動中又一起不幸事件。` };
   }
 
-  root.FH.llm = { endpoint, setEndpoint, enabled, health: () => call("/"), parse, validate, parseContext,
+  root.FH.llm = { endpoint, setEndpoint, enabled, health: () => call("/"), parse, validate, parseContext, talk, validateTalk, templateTalk,
     narrate, report, templateReport, reportContext };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1458,7 +1458,7 @@
           "pistol_hit_bonus": 0.15,
           "negotiation_bonus": 0.2
         },
-        "passive_text": "手槍命中 +15%，談判 +20%（談判之後開放）",
+        "passive_text": "手槍命中 +15%，談判 +20%（較容易說服對方、交易要價打八折）",
         "skill": {
           "id": "hands_up",
           "name": "舉起手來",
@@ -2049,6 +2049,52 @@
           "tactical_backpack",
           "keycard"
         ]
+      },
+      "talk": {
+        "mood": {
+          "npc": {
+            "wanderer": 0,
+            "punk": -1,
+            "thug": -1,
+            "soldier": -2,
+            "boss": -3
+          },
+          "survivor": {
+            "raider": -1,
+            "traitor": 1,
+            "merchant": 1,
+            "rat": 0
+          }
+        },
+        "peace_at": 2,
+        "ceasefire_at": 1,
+        "hostile_at": -3,
+        "truce_turns": 2,
+        "fire_per_mood": 0.15,
+        "mute": [
+          "dogs"
+        ],
+        "stubborn": [
+          "boss"
+        ],
+        "trade": {
+          "friendly": 0.8,
+          "neutral": 1.2,
+          "hostile": 1.6
+        },
+        "bribe_min": 30,
+        "betray_chance": 0.15,
+        "personas": {
+          "wanderer": "被火山灰嚇壞、神智不太清楚的遊蕩者。害怕又多疑，說話顛三倒四；有人好好安撫、或給他水和食物，很快就會放下戒心。",
+          "punk": "囂張的不良少年，想勒索路人的值錢東西。吃軟怕硬：被嚇唬、或真的拿到財物就會退讓；被瞧不起會暴怒。",
+          "thug": "冷酷的暴徒，只認錢和武器。好處給夠才談，空口說白話只會讓他不耐煩。",
+          "soldier": "奉命封鎖這一區的武裝殘兵，講紀律、說話簡短。聽到合理理由（撤離、受傷、平民）會考慮放行；挑釁或威脅只會讓他開槍。",
+          "boss": "雲頂大樓保全隊長，死守頂樓直升機坪，不可能被說服停手，只會冷冷回應。",
+          "raider": "想搶別人物資的倖存者，態度粗魯、試探你的底線；看到你比他強或給好處才會收手。",
+          "traitor": "表面熱情友善、主動說要結伴同行的倖存者，其實心裡盤算著隨時背叛。說話很好聽。",
+          "merchant": "精明的倖存者商人，樂意交易、會討價還價，不喜歡打架。",
+          "rat": "膽小、只想活下去的倖存者，很容易被說服，但被嚇到會想逃。"
+        }
       }
     },
     npcs: [

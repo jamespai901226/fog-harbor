@@ -244,3 +244,10 @@ details.market summary { cursor: pointer; color: #ffd98a; }
 .market-cols h4 { margin: .2rem 0 .3rem; font-size: .8rem; color: var(--muted); }
 .market-cols .price { color: var(--accent); font-family: var(--mono); font-size: .85rem; }
 .market-cols .list { max-height: 220px; overflow-y: auto; }
+
+/* v0.10：對話與談判 */
+.person .btns { display: flex; gap: .3rem; flex-shrink: 0; }
+.person .mood { display: block; color: #ffcf8a; }
+.person .mood.peace { color: var(--ok); }
+.log .talk { color: #f3e6b0; padding-left: .8em; border-left: 2px solid #8a7a3a; }
+#free-text.talking { border-color: #c9a640; box-shadow: 0 0 0 2px rgba(201, 166, 64, .25); }

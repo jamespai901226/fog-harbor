@@ -198,7 +198,7 @@
   }
 
   // 戰鬥中允許的動作（移動會被當成逃跑）
-  const COMBAT_ACTIONS = ["attack", "flee", "use", "load", "unload", "equip", "wait"];
+  const COMBAT_ACTIONS = ["attack", "flee", "use", "load", "unload", "equip", "wait", "talk"];
   const EV = () => D().settings.events;
 
   class Game {
@@ -508,6 +508,7 @@
         hide_ruin: () => this.hideInRuin(p),
         vend: () => this.vend(p),
         smash_vending: () => this.smashVending(p),
+        talk: () => this.talk(p, action.target, action),
         rest: () => this.rest(p),
         use: () => this.useItem(p, action.item_id),
         extract: () => this.extract(p),
@@ -878,6 +879,14 @@
       return clamp(D().settings.personalities[a.personality].fire_chance * agg, 0, 1);
     }
 
+    /** 對玩家開火的機率：談和了就是 0；好感度每 +1 降低 15%，每 −1 提高 15%。 */
+    fireChanceAt(a, target) {
+      const base = this.fireChance(a);
+      if (!target.isPlayer) return base;
+      if (a.peace || (a.truceUntil || 0) > this.turn) return 0;
+      return clamp(base * (1 - D().settings.talk.fire_per_mood * this.moodOf(a)), 0, 1);
+    }
+
     encounters() {
       const groups = {};
       for (const a of Object.values(this.actors)) if (a.status === "alive") (groups[key(a.x, a.y)] = groups[key(a.x, a.y)] || []).push(a);
@@ -919,14 +928,21 @@
       if (pSees || oSees) this.met[o.id] = true;
       if (pSees) this.seen[o.id] = true;
       const who = `${o.name}（${this.label(o)}）`;
+      // 背叛者：談和之後還是可能突然翻臉
+      if (o.peace && o.personality === "traitor" && (pSees || oSees) && this.rng.random() < D().settings.talk.betray_chance) {
+        o.peace = false; o.mood = -5;
+        this.seen[o.id] = true;
+        this.say(`${o.name}突然掏出武器：「抱歉啦，你的背包比較重要。」`, "danger");
+        return this.startCombat(o, p, true);
+      }
       if (pSees && oSees) {
-        if (first) this.say(`你和${who}四目相對。${this.standoffLine(o)}`, "combat");
-        if (this.rng.random() < this.fireChance(o)) {
+        if (first) this.say(`你和${who}四目相對。${this.standoffLine(o)}${this.canTalk(o) ? "（可以對話）" : ""}`, "combat");
+        if (this.rng.random() < this.fireChanceAt(o, p)) {
           this.say(`${o.name}舉起武器衝了過來！`, "danger");
           this.startCombat(o, p, false);
         }
       } else if (oSees) {
-        if (this.rng.random() < this.fireChance(o)) {
+        if (this.rng.random() < this.fireChanceAt(o, p)) {
           this.seen[o.id] = true;
           this.say(`有人從暗處偷襲你！是${who}。`, "danger");
           this.startCombat(o, p, true);
@@ -971,6 +987,8 @@
       if (!p.combat && !this.seen[o.id]) throw new ActionError("你還沒發現對方在哪裡。");
       if (!p.combat) {
         if (o.combat) throw new ActionError(`${o.name}正在跟別人打。`);
+        if (o.peace || (o.truceUntil || 0) > this.turn) this.say(`${o.name}不敢相信你會翻臉。`, "danger");
+        o.peace = false; o.truceUntil = 0; o.mood = -5;
         const ambush = this.ambushable[o.id] === this.turn;
         if (ambush) this.say(`你趁${o.name}沒注意，發動偷襲！`, "combat");
         this.startCombat(p, o, ambush);
@@ -1241,6 +1259,116 @@
       } else if (cause === "死在火山灰裡") {
         this.say("火山灰裡傳來一聲慘叫，有人倒下了。", "danger");
       }
+    }
+
+    // ------------------------------------------------ 對話與談判
+    canTalk(o) { return !D().settings.talk.mute.includes(o.npcType); }
+    talkKey(o) { return o.kind === "npc" ? o.npcType : o.personality; }
+    moodOf(o) {
+      if (typeof o.mood === "number") return o.mood;
+      const m = D().settings.talk.mood;
+      return (o.kind === "npc" ? m.npc[o.npcType] : m.survivor[o.personality]) ?? 0;
+    }
+    moodLabel(o) {
+      if (o.peace) return "友善";
+      const m = this.moodOf(o);
+      return m <= -3 ? "充滿敵意" : m <= -1 ? "戒備" : m >= 1 ? "還算客氣" : "中立";
+    }
+    valueOf(id, qty) { return (item(id).value || 0) * qty; }
+
+    /** 給 LLM 看的對話對象資訊。 */
+    talkInfo(id) {
+      const o = this.actors[id], t = D().settings.talk, p = this.player;
+      const list = (a) => a.inventory.filter((s) => s.qty > 0).map((s) => ({ id: s.item_id, name: item(s.item_id).name, qty: s.qty, value: this.valueOf(s.item_id, s.qty) }));
+      return {
+        npc: { name: o.name, role: this.label(o), persona: t.personas[this.talkKey(o)] || "", mood: this.moodOf(o), attitude: this.moodLabel(o),
+          condition: o.hp / o.maxHp > 0.75 ? "看起來沒事" : o.hp / o.maxHp > 0.4 ? "受了傷" : "傷得很重", weapon: this.weaponFor(o).name, inventory: list(o), fighting_you: p.combat === o.id,
+          can_make_peace: !t.stubborn.includes(o.npcType) },
+        player: { hp: p.hp, weapon: this.weaponFor(p).name, inventory: list(p) },
+        history: (o.talkLog || []).slice(-6),
+      };
+    }
+
+    /**
+     * 對某人說話（1 回合）。res 是 LLM（或離線模板）的判讀：
+     *   reply 對方的回話、attitude −2～+2 說服程度、gift 玩家送的東西、deal 交易提議。
+     * 數字與成交與否一律由這裡決定。
+     */
+    talk(p, id, res = {}) {
+      const t = D().settings.talk;
+      const o = this.actors[id];
+      if (!o || o.status !== "alive" || !this.sameCell(o, p) || !(this.seen[id] || p.combat === id)) throw new ActionError("這裡沒有你看得到的這個人。");
+      if (p.combat && p.combat !== id) throw new ActionError("你正在跟別人打。");
+      if (!this.canTalk(o)) throw new ActionError(`${o.name}聽不懂人話，只會對你低吼。`);
+      if (o.combat && o.combat !== p.id) throw new ActionError(`${o.name}正在跟別人打，沒空理你。`);
+      const msg = String(res.message || "……").slice(0, 80), reply = String(res.reply || "……").slice(0, 120);
+      const stubborn = t.stubborn.includes(o.npcType);
+      p.hidden = false; this.seen[id] = true; this.met[id] = true; delete this.ambushable[id];
+      this.say(`你對${o.name}說：「${msg}」`, "you");
+      this.say(`${o.name}：「${reply}」`, "talk");
+      o.talkLog = [...(o.talkLog || []), `玩家：${msg}`, `${o.name}：${reply}`].slice(-8);
+
+      let att = clamp(Math.round(Number(res.attitude) || 0), -2, 2);
+      // 送禮：東西真的交出去，價值夠高好感 +1
+      const g = res.gift;
+      if (g && g.item_id && inv.count(p.inventory, g.item_id) > 0) {
+        const qty = clamp(Math.floor(Number(g.qty) || 1), 1, inv.count(p.inventory, g.item_id));
+        this.giveItem(p, o, g.item_id, qty);
+        const v = this.valueOf(g.item_id, qty);
+        this.say(`你把${item(g.item_id).name}${qty > 1 ? ` ×${qty}` : ""}交給了${o.name}。`, "info");
+        if (v >= t.bribe_min) att = Math.min(2, att + 1);
+      }
+      // 警察被動：談判 +20%（20% 機率多說服一點，交易要價打八折）
+      const nb = D().professions[p.profession]?.passive?.negotiation_bonus || 0;
+      if (nb && att >= 0 && this.rng.random() < nb) { att = Math.min(2, att + 1); this.say("（警察的談判經驗派上用場）", "info"); }
+      o.mood = clamp(this.moodOf(o) + att, -5, 5);
+      // 交易：引擎依好感度判斷划不划算
+      const d = res.deal;
+      if (d && d.player_gives?.item_id && d.npc_gives?.item_id) this.tryDeal(p, o, d);
+
+      if (p.combat === id) {
+        if (!stubborn && o.mood >= t.ceasefire_at) {
+          this.endCombat(p);
+          o.truceUntil = this.turn + t.truce_turns + 1;
+          if (o.mood >= t.peace_at) o.peace = true;
+          this.say(`${o.name}放低了武器，雙方停火。${o.peace ? "（對方不會再主動攻擊你）" : "（暫時停火，還沒完全信任你）"}`, "success");
+        } else this.say(stubborn ? `${o.name}根本不打算聽你說。` : `${o.name}不為所動。`, "combat");
+      } else if (!stubborn && !o.peace && o.mood >= t.peace_at) {
+        o.peace = true;
+        this.say(`${o.name}的態度軟化了。（不會主動攻擊你）`, "success");
+      } else if (o.mood <= t.hostile_at && (att < 0 || stubborn)) {
+        o.peace = false;
+        this.say(`談判破裂！${o.name}舉起了武器。`, "danger");
+        this.startCombat(o, p, false);
+      }
+    }
+
+    giveItem(from, to, id, qty) {
+      inv.remove(from.inventory, id, qty);
+      if (!inv.count(from.inventory, id)) {
+        if (from.loaded?.[id]) { inv.add(from.inventory, item(id).effects.weapon.ammo, from.loaded[id]); delete from.loaded[id]; }
+        if (from.weapon === id) from.weapon = null;
+        if (from.backpack === id) from.backpack = null;
+      }
+      if (to.isPlayer && !inv.fits(to, id, qty)) {
+        inv.add(this.cell(to.x, to.y).ground, id, qty);
+        this.say(`背包放不下，${item(id).name}放在地上。`);
+      } else inv.add(to.inventory, id, qty);
+    }
+
+    tryDeal(p, o, d) {
+      const t = D().settings.talk;
+      const give = d.player_gives, get = d.npc_gives;
+      const gq = Math.max(1, Math.floor(Number(give.qty) || 1)), oq = Math.max(1, Math.floor(Number(get.qty) || 1));
+      if (inv.count(p.inventory, give.item_id) < gq) return this.say(`你身上沒有那麼多${item(give.item_id).name}。`);
+      if (inv.count(o.inventory, get.item_id) < oq) return this.say(`${o.name}身上沒有${item(get.item_id).name}。`);
+      const ratio = o.peace || o.mood >= t.peace_at ? t.trade.friendly : o.mood >= 0 ? t.trade.neutral : t.trade.hostile;
+      const offer = this.valueOf(give.item_id, gq);
+      const want = this.valueOf(get.item_id, oq) * (1 - (D().professions[p.profession]?.passive?.negotiation_bonus || 0));
+      if (offer < want * ratio) return this.say(`${o.name}搖搖頭：這筆交易不划算。（對方要價值 ${Math.ceil(want * ratio)} 以上，你出 ${offer}）`, "info");
+      this.giveItem(p, o, give.item_id, gq);
+      this.giveItem(o, p, get.item_id, oq);
+      this.say(`成交！你用${item(give.item_id).name}${gq > 1 ? ` ×${gq}` : ""}換到${item(get.item_id).name}${oq > 1 ? ` ×${oq}` : ""}。`, "loot");
     }
 
     // ------------------------------------------------ 廢墟躲藏
@@ -1559,6 +1687,7 @@
       };
       const condition = (a) => { const r = a.hp / a.maxHp; return r > 0.75 ? "看起來沒事" : r > 0.4 ? "受了傷" : "傷得很重"; };
       const personView = (o) => ({ id: o.id, name: o.name, label: this.label(o), condition: condition(o),
+        canTalk: this.canTalk(o), attitude: this.moodLabel(o), peace: !!o.peace || (o.truceUntil || 0) > this.turn,
         hp: o.hp, maxHp: o.maxHp, weapon: this.weaponFor(o).name, npc: o.kind === "npc",
         fighting: p.combat === o.id, busy: !!o.combat && p.combat !== o.id, ambushable: this.ambushable[o.id] === this.turn });
       const counts = { alive: 0, extracted: 0, dead: 0 };
@@ -1631,7 +1760,7 @@
     }
   }
 
-  Game.VERSION = 7;
+  Game.VERSION = 8;
   Game.coord = coord; // 存檔格式版本：改了遊戲狀態結構就加一，舊的進行中場次會被丟掉
   root.FH = { Game, ActionError, RNG, inv, zone, generateSquares, contains, item, drawCard, drawSearch };
 })(typeof window !== "undefined" ? window : globalThis);

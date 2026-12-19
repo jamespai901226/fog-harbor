@@ -164,16 +164,18 @@
       box.innerHTML = `<h2>⚔ 戰鬥中</h2><div class="combat-box">
         <div class="stat-row"><span><b>${esc(o.name)}</b>（${esc(o.label)}）拿著${esc(o.weapon)}</span><span>${esc(o.condition)}</span></div>
         <div class="bar hp"><i style="width:${Math.max(0, (o.hp / o.maxHp) * 100)}%"></i></div>
-        <div class="combat-btns"><button class="attack" data-attack="${o.id}">攻擊 (F)</button><button data-flee="1">逃跑</button></div>
+        <div class="combat-btns"><button class="attack" data-attack="${o.id}">攻擊 (F)</button><button data-flee="1">逃跑</button>${o.canTalk ? `<button data-talk="${o.id}" title="試著說服對方停火">💬 談判</button>` : ""}</div>
         <p class="muted small">也可以在背包裡用藥、裝填或換武器（會用掉這回合）。逃跑失敗會挨打；逃跑成功有機會掉一半東西。</p></div>`;
       return;
     }
     if (!r.people.length) { box.classList.add("hidden"); box.innerHTML = ""; return; }
     box.classList.remove("hidden");
     box.innerHTML = `<h2>這裡的人</h2>` + r.people.map((o) => `<div class="person ${o.npc ? "npc" : ""} ${o.ambushable ? "ambush" : ""}">
-      <span class="who"><b>${esc(o.name)}</b>（${esc(o.label)}）<small>${esc(o.condition)}・拿著${esc(o.weapon)}${o.ambushable ? "・還沒發現你" : ""}${o.busy ? "・正在跟別人打" : ""}</small></span>
-      <button data-attack="${o.id}" ${o.busy ? "disabled" : ""}>${o.ambushable ? "偷襲" : "攻擊"}</button></div>`).join("") +
-      `<p class="muted small">不想打就離開這一格，或按「觀察（躲藏）」降低被發現的機會。</p>`;
+      <span class="who"><b>${esc(o.name)}</b>（${esc(o.label)}）<small>${esc(o.condition)}・拿著${esc(o.weapon)}${o.ambushable ? "・還沒發現你" : ""}${o.busy ? "・正在跟別人打" : ""}</small>
+        ${o.canTalk && !o.ambushable ? `<small class="mood ${o.peace ? "peace" : ""}">態度：${esc(o.attitude)}</small>` : ""}</span>
+      <span class="btns">${o.canTalk && !o.busy ? `<button data-talk="${o.id}">💬 對話</button>` : ""}
+      <button data-attack="${o.id}" ${o.busy ? "disabled" : ""}>${o.ambushable ? "偷襲" : "攻擊"}</button></span></div>`).join("") +
+      `<p class="muted small">可以對話：安撫、談判、送東西、提議交換（例如「我用繃帶換你的子彈」）。不想打就離開這一格。</p>`;
   }
 
   // 彈藥以彈匣為單位顯示：「2 匣 + 5 發」
@@ -343,10 +345,14 @@
     $("btn-observe").textContent = fighting ? "防守" : "觀察（躲藏）";
     for (const b of document.querySelectorAll("#actions .dpad button")) b.title = fighting ? "戰鬥中移動 = 嘗試逃跑" : "";
     const ft = $("free-text");
-    ft.classList.toggle("hidden", !LLM.enabled());
+    const tt = S.talkTarget && S.game.actors[S.talkTarget];
+    if (tt && (tt.status !== "alive" || !r.people.concat(r.combat || []).some((o) => o.id === tt.id))) S.talkTarget = null;
+    ft.classList.toggle("hidden", !LLM.enabled() && !S.talkTarget);
+    ft.classList.toggle("talking", !!S.talkTarget);
     ft.disabled = S.parsing;
     ft.dataset.ph = ft.dataset.ph || ft.placeholder;
-    ft.placeholder = S.parsing ? "🤖 AI 正在理解你的指令……（約 5～20 秒）" : ft.dataset.ph;
+    ft.placeholder = S.parsing ? (S.talkTarget ? "🤖 對方正在想怎麼回你……" : "🤖 AI 正在理解你的指令……（約 5～20 秒）")
+      : S.talkTarget ? `💬 對${S.game.actors[S.talkTarget].name}說什麼？（Enter 送出，Esc 取消）` : ft.dataset.ph;
     ft.classList.toggle("thinking", !!S.parsing);
 
     // 戰況
@@ -396,7 +402,7 @@
   // 每回合結算後，非同步請 LLM 補一段臨場敘事；失敗就算了，不影響遊戲
   function requestStory(g, turn) {
     if (!LLM.enabled()) return;
-    const events = g.log.filter((e) => e.turn === turn && e.kind !== "story" && e.kind !== "you").map((e) => e.text);
+    const events = g.log.filter((e) => e.turn === turn && e.kind !== "story" && e.kind !== "you" && e.kind !== "talk").map((e) => e.text);
     if (!events.length) return;
     LLM.narrate(g, turn, events).then((t) => t && addStory(g, turn, t)).catch((e) => console.warn("敘事失敗：", e.message));
   }
@@ -414,8 +420,29 @@
   const act = (action) => play((g) => g.act(action));
 
   // 自由行動：LLM 只把文字翻成動作，能不能做由引擎決定
+  /** 對話：LLM 扮演對方並判讀語氣；送禮、交易、停火與否由引擎決定。 */
+  async function talkTo(id, message) {
+    const g = S.game;
+    S.parsing = true; S.talkTarget = id;
+    $("free-text").value = "";
+    renderRaid();
+    try {
+      let res;
+      try { res = LLM.enabled() ? await LLM.talk(g, id, message) : LLM.templateTalk(g, id, message); }
+      catch (e) { toast("AI 沒回應，改用簡易對話：" + e.message); res = LLM.templateTalk(g, id, message); }
+      if (S.game !== g || g.over) return;
+      S.parsing = false;
+      act({ type: "talk", target: id, message, ...res });
+      if (g.player.combat && g.player.combat !== id) S.talkTarget = null;
+    } finally {
+      S.parsing = false;
+      if (S.game === g) { renderRaid(); $("free-text").focus(); }
+    }
+  }
+
   async function freeText(text) {
     const g = S.game;
+    if (S.talkTarget) return talkTo(S.talkTarget, text);
     S.parsing = true;
     $("free-text").value = "";
     renderRaid();
@@ -425,6 +452,7 @@
       g.log.push({ turn: g.turn, text: `你：「${text}」→ ${res.reply || (res.ok ? "照做" : "做不到")}`, kind: "you" });
       if (!res.ok) { renderRaid(); return toast(res.reason || res.reply || "這個版本還做不到。"); }
       const a = res.action;
+      if (a.type === "talk") { S.parsing = false; return talkTo(a.target, a.message); }
       if (a.type === "pickup") play((x) => x.pickup(a.item_id));
       else if (a.type === "drop") play((x) => x.drop(a.item_id, 1));
       else act(a);
@@ -437,6 +465,7 @@
   }
 
   $("free-text").addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && S.talkTarget) { S.talkTarget = null; e.target.value = ""; e.target.blur(); return renderRaid(); }
     if (e.key !== "Enter" || e.isComposing) return; // isComposing：中文輸入法選字時的 Enter 不送出
     const text = e.target.value.trim();
     if (text && S.game && !S.game.over && !S.parsing) freeText(text);
@@ -493,6 +522,7 @@
     if (exit) act({ type: "exit_vehicle" });
     if (attack) act({ type: "attack", target: attack });
     if (flee) act({ type: "flee" });
+    if (ds.talk) { S.talkTarget = S.talkTarget === ds.talk ? null : ds.talk; renderRaid(); if (S.talkTarget) $("free-text").focus(); }
     if (load) act({ type: "load", item_id: load });
     if (unload) act({ type: "unload", item_id: unload });
     if (equip) play((g) => g.equip(g.player, equip));
@@ -561,6 +591,7 @@
         <li>撤離點（站上去按 <kbd>E</kbd>）：⛵ 舊港碼頭（無條件）、✈ 北郊機場（300 金幣）、🚇 中央車站（鑰匙卡）、⛴ 南岸渡口（連續等 2 回合）、🚁 雲頂大樓（第 20 回合後＋信號彈）。</li>
         <li>撤離點被火山灰蓋住就關閉。第 26 回合會公布 ★ <b>最終撤離點</b>。</li>
         <li>🌋 <b>岩漿彈</b>：第 8 回合起每 5 回合一次，前一回合會公告 2×2 的<b>紅區</b>。待在紅區外，或躲進室內（車站、商場、醫院……）就不會被打中；車內、防火毯可以減半。被炸的格子可能變成<b>熔岩格</b>，2 回合內不能通過。</li>
+        <li>💬 <b>對話</b>：遇到人可以按「對話」直接打字跟對方說話——安撫、威脅、送東西、提議交換（「我用繃帶換你的子彈」），打起來也可以「談判」停火。對方好感夠高就不會再攻擊你，但小心「背叛者」。野狗聽不懂人話，保全隊長不可能被說服。</li>
         <li>🧱 <b>廢墟</b>：按「躲進廢墟」躲 1 回合，不會被發現、岩漿彈和火山灰都傷不到你。同一個廢墟要隔 3 回合才能再躲，10% 機率餘震崩塌（可能骨折，骨折就不能跑）。</li>
         <li>🥤💊 <b>販賣機</b>（車站、醫院）：只收金幣，偶爾會卡住或吃錢；拿近戰武器可以直接敲爛，但很大聲。🛒 <b>黑市</b>（中央車站、西町商圈、師範夜市）：用金幣或財物買裝備，也收購裝備，撤離前可以把槍賣掉換錢。</li>
         <li>📦 <b>空投</b>：第 12、24 回合各一次，地圖上<b>紫色框</b>是大概位置，走到附近會看到紅煙標出確切的格子。裡面一定有史詩以上的裝備，但其他倖存者也會去搶。</li>

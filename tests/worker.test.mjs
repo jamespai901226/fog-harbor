@@ -98,7 +98,7 @@ test("不在白名單的網站被擋；本機開檔（Origin: null）可以用",
 
 test("輸入限制：太長、空白、格式錯誤、未知路徑", async () => {
   mockLLM('{"text":"x"}');
-  assert.equal((await worker.fetch(req("/parse", { text: "x".repeat(9000) }), ENV)).status, 413);
+  assert.equal((await worker.fetch(req("/parse", { text: "x".repeat(13000) }), ENV)).status, 413);
   assert.equal((await worker.fetch(req("/parse", { text: "   " }), ENV)).status, 400);
   assert.equal((await worker.fetch(req("/parse", "{壞掉"), ENV)).status, 400);
   assert.equal((await worker.fetch(req("/chat", { text: "幫我寫作業" }), ENV)).status, 404);
@@ -138,4 +138,18 @@ test("直接在網址列打開（沒有 Origin）可以用 ?test=1；別的網�
   assert.equal(res.status, 200);
   assert.equal((await res.json()).test, "成功");
   assert.equal((await worker.fetch(req("/narrate", { events: ["a"] }, "https://evil.example"), ENV)).status, 403);
+});
+
+test("talk：扮演 NPC，態度夾在 −2～+2，台詞標記為不可信", async () => {
+  mockLLM('{"reply":"……好吧，你走吧。","attitude":5,"gift":null,"deal":{"player_gives":{"item_id":"bandage","qty":1},"npc_gives":{"item_id":"ammo_9mm","qty":15}}}');
+  const res = await worker.fetch(req("/talk", { message: "別開槍，我用繃帶換你的子彈", context: { npc: { name: "遊蕩者" } } }), ENV);
+  assert.equal(res.status, 200);
+  const out = await res.json();
+  assert.equal(out.reply, "……好吧，你走吧。");
+  assert.equal(out.attitude, 2);
+  assert.equal(out.deal.npc_gives.item_id, "ammo_9mm");
+  assert.match(upstream.body.systemInstruction.parts[0].text, /扮演一個角色/);
+  assert.match(upstream.body.contents[0].parts[0].text, /不可信[\s\S]*<<<別開槍/);
+  const empty = await worker.fetch(req("/talk", { message: "  ", context: {} }), ENV);
+  assert.equal(empty.status, 400);
 });
